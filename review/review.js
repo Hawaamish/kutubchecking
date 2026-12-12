@@ -40,13 +40,13 @@ async function open(id,opts={}){
   el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"></svg><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
-  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
+  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
   if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
   document.body.append(el);
   let swap=opts.swap,going=false;const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
   if(swap)setTimeout(reveal,8000);
   const g=s=>el.querySelector(s),stg=g('#stg'),wd=g('#wd'),pi=g('#pi'),ptr=new Map(),cds=new Map();
-  const V={s:1,tx:0,ty:0,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
+  const V={s:1,tx:0,ty:0,zl:false,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
   let pinch=null,drag=null,pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
   const kd=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||document.querySelector('.mdl'))return;
     if(e.key==='['||(e.altKey&&e.key==='ArrowLeft'))step(-1);else if(e.key===']'||(e.altKey&&e.key==='ArrowRight'))step(1)};
@@ -87,7 +87,9 @@ async function open(id,opts={}){
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;g('#sv').setAttribute('width',V.W+2*MG);g('#sv').setAttribute('height',V.H+MT+MB);
   const col=a=>V.who[a]?.color||'#888',nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';
-  const setT=()=>{wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;g('#pc').textContent=Math.round(V.s*100)+'%'};
+  let tq=0,zs=0;const pcEl=g('#pc');
+  const setT=()=>{if(V.zl&&V.s!==zs){zs=V.s;try{localStorage.setItem('rv.zoom',V.s)}catch{}}
+    if(tq)return;tq=requestAnimationFrame(()=>{tq=0;wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;pcEl.textContent=Math.round(V.s*100)+'%'})};
   const zoomAt=(f,cx,cy)=>{const n=Math.min(6,Math.max(.1,V.s*f)),k=n/V.s;V.tx=cx-(cx-V.tx)*k;V.ty=cy-(cy-V.ty)*k;V.s=n;setT()};
   const mark=c=>V.mk.find(x=>x.id===c.mark_id),vis=c=>V.on[c.author_id]&&mark(c);
   const cards=()=>[...cds.values()].filter(e=>!e.classList.contains('leave'));
@@ -124,7 +126,10 @@ async function open(id,opts={}){
   stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2,.vpop'))return;
     const h=hitAt(ev,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return;const c=h.i;
     toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450)});
-  function frame(c){const m=mark(c),e=cds.get(c.id);if(!m||!e)return;const r=stg.getBoundingClientRect(),b=Geo.bb(m,V.W),pad=28,
+  function frame(c){const m=mark(c),e=cds.get(c.id);if(!m||!e)return;const r=stg.getBoundingClientRect(),b=Geo.bb(m,V.W),pad=28;
+    if(V.zl){const x=b[0]+b[2]/2,y=b[1]+b[3]/2,sx=V.tx+x*V.s,sy=V.ty+y*V.s,bot=r.height-(App.compact()?150:130);
+      if(sx<0||sx>r.width||sy<60||sy>bot){V.tx=r.width/2-x*V.s;V.ty=(60+bot)/2-y*V.s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430)}return}
+    const
       x0=Math.min(b[0],e.offsetLeft)-pad,y0=Math.min(b[1],e.offsetTop)-pad,x1=Math.max(b[0]+b[2],e.offsetLeft+e.offsetWidth)+pad,y1=Math.max(b[1]+b[3],e.offsetTop+e.offsetHeight)+pad,
       availH=r.height-(App.compact()?150:130),fitS=Math.min(r.width/(x1-x0),availH/(y1-y0),1.4),s=V.s>fitS?fitS:(App.compact()&&V.s<.6?Math.min(fitS,.8):V.s);
     const sx0=V.tx+x0*s,sx1=V.tx+x1*s,sy0=V.ty+y0*s,sy1=V.ty+y1*s;if(s===V.s&&sx0>=0&&sx1<=r.width&&sy0>=0&&sy1<=availH+60)return;
@@ -172,6 +177,7 @@ async function open(id,opts={}){
   const dp=g('#dp');dp&&(dp.onclick=async()=>{if(await Danger.deletePage(pageId,pg.page_number)){document.dispatchEvent(new CustomEvent('rs-page-deleted',{detail:pageId}));ov.close()}});
   g('#hd').onclick=e=>e.currentTarget.classList.toggle('on',el.classList.toggle('hideall'));
   g('#zi').onclick=()=>{const r=stg.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};g('#zo').onclick=()=>{const r=stg.getBoundingClientRect();zoomAt(.8,r.width/2,r.height/2)};g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
+  g('#zl').onclick=e=>{V.zl=!V.zl;zs=0;e.currentTarget.classList.toggle('on',V.zl);try{V.zl?localStorage.setItem('rv.zoom',V.s):localStorage.removeItem('rv.zoom')}catch{}if(V.zl)zs=V.s;toast(V.zl?'Zoom locked':'Zoom unlocked')};
   stg.onwheel=e=>{e.preventDefault();const r=stg.getBoundingClientRect();if(e.ctrlKey||e.metaKey||(e.deltaX===0&&Number.isInteger(e.deltaY)&&Math.abs(e.deltaY)>=50))zoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),e.clientX-r.left,e.clientY-r.top);else{V.tx-=e.deltaX;V.ty-=e.deltaY;setT()}};
   stg.onpointerdown=e=>{el.querySelector('.vpop')?.remove();stg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
     if(ptr.size===2){drag=null;const[a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:V.s,tx:V.tx,ty:V.ty,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2}}else drag={x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,m:0}};
@@ -181,7 +187,7 @@ async function open(id,opts={}){
   stg.onpointerup=stg.onpointercancel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;const d=drag;drag=null;
     if(d&&d.m<5){const r=stg.getBoundingClientRect(),x=(e.clientX-r.left-V.tx)/V.s,y=(e.clientY-r.top-V.ty)/V.s,pad=12/V.s;
       const hit=V.co.filter(vis).map(c=>({c,b:Geo.bb(mark(c),V.W)})).filter(({b})=>x>=b[0]-pad&&x<=b[0]+b[2]+pad&&y>=b[1]-pad&&y<=b[1]+b[3]+pad).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0];if(hit)toggle(hit.c.id);else if(V.sel){V.sel=null;layout()}}};
-  function onRs(){el.classList.toggle('compact',App.compact());fit();layout()}addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
+  function onRs(){el.classList.toggle('compact',App.compact());if(!V.zl)fit();layout()}addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
   /* ---- admin: edit a locked note after confirming the personal code ---- */
   async function adminEdit(c){
@@ -214,7 +220,10 @@ async function open(id,opts={}){
       people();layout()})
     .on('postgres_changes',{event:'*',schema:'public',table:'marks',filter:'page_id=eq.'+id},p=>{const n=p.new;if(!n||!n.id)return;const i=V.mk.findIndex(x=>x.id===n.id);if(n.deleted_at){if(i>=0)V.mk.splice(i,1)}else if(i<0)V.mk.push(n);else Object.assign(V.mk[i],n);layout()})
     .subscribe();
-  people();layout();fit();if(opts.cid)goTo(opts.cid);
+  people();layout();fit();
+  /* a locked zoom stays the same on every page */
+  {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;zs=z;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
+  if(opts.cid)goTo(opts.cid);
 }
 return{home,grid,open,dueMap};
 })();

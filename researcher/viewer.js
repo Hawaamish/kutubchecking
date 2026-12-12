@@ -164,7 +164,8 @@ async function openPage(row,back,nav,swap){
     e.style.left=(V.tx+(x+w)*V.s+10)+'px';e.style.top=(V.ty+(y+h/2)*V.s-16)+'px';e.onclick=()=>{clearChip();mkCallout(m)};stg.append(e);chipEl=e;setTimeout(()=>e===chipEl&&clearChip(),6000)}
 
   /* ----- zoom / pan ----- */
-  function setT(){wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;$('#pc').textContent=Math.round(V.s*100)+'%';if(V.zl)try{localStorage.setItem('rs.zoom',V.s)}catch{}
+  let tq=0,zs=0;function setT(){if(V.zl&&V.s!==zs){zs=V.s;try{localStorage.setItem('rs.zoom',V.s)}catch{}}
+    if(!tq)tq=requestAnimationFrame(()=>{tq=0;wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;$('#pc').textContent=Math.round(V.s*100)+'%'});
     if(V.s>1.5&&!hi&&pg.zoom_path){hi=true;imgUrl(pg.zoom_path).then(u=>{const i=new Image();i.onload=()=>{pi.src=u};i.src=u})}}
   function zoomAt(f,cx,cy){const n=Math.min(6,Math.max(.1,V.s*f)),k=n/V.s;V.tx=cx-(cx-V.tx)*k;V.ty=cy-(cy-V.ty)*k;V.s=n;setT()}
   function fit(m){const r=stg.getBoundingClientRect(),pw=(m??V.fm)===1;V.fm=pw?1:0;const ex=Geo.extent([...cds.values()].filter(e=>!e.classList.contains('leave')),V.W,V.H,pw),p=pw?0:14,x0=ex.x0-p,x1=ex.x1+p,y0=ex.y0-p,y1=ex.y1+p,ww=x1-x0,hh=y1-y0;

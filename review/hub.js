@@ -59,6 +59,8 @@ async function mount(el){
       <div class="hl2" dir="auto">${c.last?`<b>${esc(nm(c.last.author_id))}:</b> ${esc(c.last.body_text)}`:esc(c.body_text||'(empty note)')}</div>
       <div class="hl3">${c.status==='resolved'?`<span class="hdone" title="Resolved">${icon('tick',17)}</span>`:`<i class="sd2 st-${esc(c.status)}"></i>`}<span>${esc(Thread.stText[c.status]||c.status)}</span>${c.count?`<span>· ${c.count} repl${c.count===1?'y':'ies'}</span>`:''}${c.assigned_to&&c.assigned_to!==me.id?`<span>· → ${esc(nm(c.assigned_to))}</span>`:''}</div></div>
       ${c.unread?'<i class="ud" title="Unread"></i>':''}<div class="hact"><button data-a="res" title="${c.status==='resolved'?'Reopen':'Resolve'}" aria-label="Resolve">${icon('check',16)}</button><button data-a="rd" title="${c.unread?'Mark read':'Mark unread'}" aria-label="Toggle read">${icon('eye',16)}</button><button data-a="go" title="Go to page" aria-label="Go to page">${icon('go',16)}</button></div></div></div>`};
+  /* several changes in one moment (a reply, a status, a read mark) redraw the inbox once */
+  let lq=0;const listSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;list()}))};
   function list(){
     if(!hub.isConnected)return destroy();
     banner();selects();
@@ -82,7 +84,7 @@ async function mount(el){
     r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end)}
   /* ----- reading pane ----- */
   async function detail(host,c){
-    const ctx={pageId:c.page_id,team:()=>team,col,nm,who:id=>ppl[id],loc:(c.loc??={}),changed:()=>list()};
+    const ctx={pageId:c.page_id,team:()=>team,col,nm,who:id=>ppl[id],loc:(c.loc??={}),changed:()=>listSoon()};
     host.hidden=false;host.classList.remove('in');void host.offsetWidth;host.classList.add('in');
     host.innerHTML=`<div class="list"><div class="row"><span class="nb" style="--c:${esc(col(c.author_id))}">${c.number}</span><b>Page ${c.pageNo??'?'}</b><span class="muted small">${esc(c.project)}${c.rev>1?' · v'+c.rev:''} · by ${esc(nm(c.author_id))}</span><span class="sp"></span><button class="btn" data-en>Enlarge</button><button class="btn primary" data-gp>Go to page</button></div><div class="nt hnote" dir="auto"></div><div class="fl"></div><div class="thr" style="border:0;margin:0;padding:0"></div></div>`;
     const nt=host.querySelector('.hnote');nt.textContent=c.body_text||'(empty note)';
@@ -96,7 +98,7 @@ async function mount(el){
   }
   function pick(cid){sel=cid;const c=rows.find(x=>x.id===cid);if(!c)return;
     if(c.unread)setRead(c,true);App.notify.readFor(cid);list();
-    if(App.compact()){const w=document.createElement('div');w.className='vw hubd';w.innerHTML='<button class="btn bk glass" id="hb">‹ Threads</button><div class="hubbody"></div>';document.body.append(w);
+    if(App.compact()){Bubble.sync&&Bubble.sync();const w=document.createElement('div');w.className='vw hubd';w.innerHTML='<button class="btn bk glass" id="hb">‹ Threads</button><div class="hubbody"></div>';document.body.append(w);
       const ov=App.overlay(w,()=>{sel=null;list()});w.querySelector('#hb').onclick=()=>ov.close();detail(w.querySelector('.hubbody'),c)}
     else detail(q('.hdet'),c)}
   /* ----- inputs ----- */

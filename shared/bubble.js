@@ -3,20 +3,25 @@ const Bubble=(()=>{
 const open={},root=document.documentElement,vv=window.visualViewport,mq=matchMedia('(max-width:999.98px)'),compact=()=>mq.matches;
 /* Real visible screen size. On iPhone/iPad the keyboard does not shrink the page, so the sheet is sized from visualViewport instead.
    Publishes --vvh (visible height), --vvt (offset), --kb (keyboard height) and the class html.kb-open for mobile.css. */
-let base=0,raf=0,wasKb=false,lastW=0;
+let base=0,raf=0,wasKb=false,lastW=0,L={h:-1,t:-1,kb:-1,on:null};
+/* only touch the page's CSS variables when a value really changed (changing them restyles the whole page) */
 function metrics(){raf=0;const w=innerWidth,h=vv?vv.height:innerHeight,t=vv?vv.offsetTop:0;
   if(Math.abs(w-lastW)>40)base=0;lastW=w;base=Math.max(base,innerHeight,h);
-  const kb=Math.max(0,Math.round(innerHeight-h-t)),typing=/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName||''),on=compact()&&typing&&h<base*.78;
-  root.style.setProperty('--vvh',Math.round(h)+'px');root.style.setProperty('--vvt',Math.round(t)+'px');root.style.setProperty('--kb',kb+'px');
-  root.classList.toggle('kb-open',on);
+  const kb=Math.max(0,Math.round(innerHeight-h-t)),typing=/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName||''),on=compact()&&typing&&h<base*.78,rh=Math.round(h),rt=Math.round(t);
+  if(rh!==L.h){root.style.setProperty('--vvh',rh+'px');L.h=rh}
+  if(rt!==L.t){root.style.setProperty('--vvt',rt+'px');L.t=rt}
+  if(kb!==L.kb){root.style.setProperty('--kb',kb+'px');L.kb=kb}
+  if(on!==L.on){root.classList.toggle('kb-open',on);L.on=on}
   if(on&&!wasKb)setTimeout(()=>document.querySelectorAll('.bub .msgs,.hubd .msgs').forEach(m=>{m.scrollTop=m.scrollHeight}),120);
   wasKb=on}
-const sched=()=>{raf||(raf=requestAnimationFrame(metrics))};
+const needs=()=>!!document.querySelector('.bub,.hubd')||root.classList.contains('kb-open');
+const sched=()=>{if(raf||!needs())return;raf=requestAnimationFrame(metrics)};
 if(vv){vv.addEventListener('resize',sched);vv.addEventListener('scroll',sched)}
-addEventListener('resize',sched);addEventListener('orientationchange',sched);document.addEventListener('focusin',sched);document.addEventListener('focusout',()=>setTimeout(sched,120));sched();
+addEventListener('resize',sched);addEventListener('orientationchange',sched);document.addEventListener('focusin',sched);document.addEventListener('focusout',()=>setTimeout(sched,150));metrics();
 const sheetState=()=>root.classList.toggle('has-sheet',compact()&&Object.keys(open).length>0);
 function show(o){
   if(open[o.key]){open[o.key].classList.remove('ghost');return open[o.key]}
+  metrics();
   const{esc}=App,w=Math.min(560,innerWidth-24),h=Math.min(520,innerHeight*.72);
   const el=document.createElement('div');el.className='bub';el.style.setProperty('--c',o.color||'#888');
   el.style.width=w+'px';el.style.height=h+'px';

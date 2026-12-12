@@ -85,6 +85,22 @@ html.kb-open .hubd .list>.fl{display:none}
 .mn{max-height:11rem;z-index:600}.mi{min-height:44px}
 }
 
+/* ---------- 5. speed: remove the effects that are slow or flicker on phones/tablets ---------- */
+@media (max-width:999.98px),(pointer:coarse){
+  body{background-attachment:scroll}                      /* a fixed gradient repaints the whole screen on every scroll frame */
+  .glass,.bub,.mdl,.tb,.tb2,.ttl,.bk,.vpop,.npanel,.ntf-stack>*,.mn,.lk,.tbt,.rp{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  .glass{background:color-mix(in srgb,var(--bg) 90%,transparent)}      /* blur is gone, so the panels are a little more solid to stay readable */
+  .mdl{background:rgba(5,8,20,.7)}
+  .hrow .ud,.ixr .ud,.stz,.hrow.fresh,.hrow.flash{animation:none!important}   /* endless pulsing dots and row entrances make lists stutter */
+  .msgs{contain:layout style}                              /* a new message only re-measures the conversation, not the whole page */
+  .hrow{transition:none}
+  .card2,.card2.sel{transition:opacity .2s}
+  .bub{transition:none}
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:999.98px){
+  .msg{animation-duration:.18s}
+}
+
 /* phones only: slightly tighter */
 @media (max-width:520px){
   .bub .bb{padding-inline:.7rem}
