@@ -32,11 +32,12 @@ function attach(ta,mir,o){
   const sync=()=>{mir.innerHTML=html(ta.value,team())+'\n';mir.scrollTop=ta.scrollTop};
   const close=()=>{if(dd){dd.hidden=true}start=-1};
   function place(car){ruler.innerHTML=esc(ta.value.slice(0,car))+'<span class="car">\u200b</span>';ruler.scrollTop=ta.scrollTop;
-    const r=ruler.querySelector('.car').getBoundingClientRect(),w=Math.min(300,innerWidth-16),h=dd.offsetHeight||190;
+    const r=ruler.querySelector('.car').getBoundingClientRect(),w=Math.min(300,innerWidth-16),h=dd.offsetHeight||190,
+      vv=window.visualViewport,vt=vv?vv.offsetTop:0,vb=vv?vt+vv.height:innerHeight;   /* the keyboard is not part of the visible area */
     dd.style.width=w+'px';dd.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';
-    const below=innerHeight-r.bottom>h+16;dd.style.top=(below?r.bottom+6:Math.max(8,r.top-h-6))+'px';dd.classList.toggle('up',!below)}
+    const below=vb-r.bottom>h+16;dd.style.top=(below?r.bottom+6:Math.max(vt+8,r.top-h-6))+'px';dd.classList.toggle('up',!below)}
   function draw(){dd.innerHTML=list.map((p,i)=>p.tag?`<button type="button" class="mi ${i===ix?'on':''}" data-i="${i}"><b>#${esc(p.tag)}</b></button>`:`<button type="button" class="mi ${i===ix?'on':''}" data-i="${i}"><i class="av2" style="background:${esc(p.color||'#888')}">${esc(initials(nameOf(p)))}</i><span><b>${esc(nameOf(p))}</b><small>@${esc(handleOf(p))} · ${esc(p.role||'')}</small></span></button>`).join('');
-    dd.querySelectorAll('.mi').forEach(b=>{b.onmousedown=e=>{e.preventDefault();pick(list[+b.dataset.i])};b.onmouseenter=()=>{ix=+b.dataset.i;dd.querySelectorAll('.mi').forEach((x,i)=>x.classList.toggle('on',i===ix))}})}
+    dd.querySelectorAll('.mi').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();pick(list[+b.dataset.i])};b.onmousedown=e=>e.preventDefault();b.onmouseenter=()=>{ix=+b.dataset.i;dd.querySelectorAll('.mi').forEach((x,i)=>x.classList.toggle('on',i===ix))}})}
   function update(){if(!ta.isConnected)return destroy();
     const car=ta.selectionStart,m=/(?:^|[\s(])([@#])([\p{L}\p{M}\p{N}_.-]*)$/u.exec(ta.value.slice(0,car));if(!m||document.activeElement!==ta)return close();
     const q=m[2].toLowerCase();start=car-m[2].length-1;

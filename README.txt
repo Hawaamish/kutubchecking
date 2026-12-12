@@ -4,7 +4,7 @@ RESEARCH SPACE - how to put it online (Cloudflare Pages, free)
 FOLDER CONTENTS
   index.html            <- the page that launches everything (open this)
   _headers, robots.txt  <- hosting settings (keeps files fresh, hides from search engines)
-  shared/               app.css, inbox.css, core.js, notify.js, geo.js, bubble.js, mention.js, thread.js, fonts/
+  shared/               app.css, inbox.css, mobile.css, core.js, notify.js, geo.js, bubble.js, mention.js, thread.js, fonts/
   researcher/           viewer.js, home.js, researcher.css
   review/               review.js, hub.js
   admin/                admin.js

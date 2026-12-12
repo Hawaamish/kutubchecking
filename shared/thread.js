@@ -59,6 +59,8 @@ function mount(host,c,ctx){
   /* reply box */
   const fi=q('input[type=file]'),pf=()=>chips(q('.pf'),pend,ctx.loc);
   const add=async f=>{try{const u=await upload(ctx.pageId,f);pend.push(u);ctx.loc[u.p]=u.url;pf()}catch(er){toast(er.message,1)}};
+  /* when the keyboard opens, keep the latest message in view above the composer */
+  ta.addEventListener('focus',()=>setTimeout(()=>{const L=q('.msgs');if(L)L.scrollTop=L.scrollHeight},350));
   q('.tgb').onclick=()=>ctl.openAt();q('.at3').onclick=()=>fi.click();fi.onchange=()=>{fi.files[0]&&add(fi.files[0]);fi.value=''};
   ta.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();add(f)}};
   const send=async()=>{const t=ta.value.trim();if(!t&&!pend.length)return;const sb2=q('.send');sb2.disabled=true;

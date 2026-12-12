@@ -22,8 +22,8 @@ async function mount(el){
     <aside class="hdet glass"><div class="hempty">${icon('inbox',44)}<b>Select a thread</b><span class="small">Read it, reply, tag a teammate with @, or jump to the page. J and K move up and down.</span></div></aside></div>`;
   const q=s=>el.querySelector(s),hub=q('.hub');
   const col=a=>ppl[a]?.color||'#888',nm=a=>ppl[a]?.full_name||ppl[a]?.email||'Someone';
-  const fitH=()=>{if(!hub.isConnected)return;const t=hub.getBoundingClientRect().top;hub.style.height=Math.max(360,innerHeight-t-24)+'px'};
-  addEventListener('resize',fitH);fitH();
+  const fitH=()=>{if(!hub.isConnected)return;const t=hub.getBoundingClientRect().top,vh=window.visualViewport?.height||innerHeight;hub.style.height=Math.max(360,vh-t-24)+'px'};
+  addEventListener('resize',fitH);window.visualViewport?.addEventListener('resize',fitH);fitH();
   const setTotal=n=>{unreadAll=Math.max(0,n);App.inbox.set(unreadAll)};
   const sortRows=()=>rows.sort((a,b)=>new Date(b.lastAt)-new Date(a.lastAt));
   const flip=(c,u)=>{if(c.unread===u)return;c.unread=u;setTotal(unreadAll+(u?1:-1))};
