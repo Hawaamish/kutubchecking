@@ -134,6 +134,16 @@ async function openPage(row,back,nav,swap){
   function setSide(c,s){if(V.locked||Geo.side(c)===s)return;const old=Geo.side(c),apply=v=>{c.side=v;render();later('s'+c.id,()=>ok(sb.from('callouts').update({side:v}).eq('id',c.id)),200)};apply(s);hPush({undo:()=>apply(old),redo:()=>apply(s)})}
   const render=()=>{draw();layout()};
   function select(id){if(V.sel===id)return;V.sel=id;render()}
+  /* double-click a mark: zoom so it and its callout fill the screen */
+  function zoomPair(b,e){const r=stg.getBoundingClientRect(),top=60,h=r.height-top-(App.compact()?130:100),p=14,R=[[b[0],b[1],b[0]+b[2],b[1]+b[3]]];
+    if(e&&e.offsetWidth)R.push([e.offsetLeft,e.offsetTop,e.offsetLeft+e.offsetWidth,e.offsetTop+e.offsetHeight]);
+    const x0=Math.min(...R.map(q=>q[0]))-p,y0=Math.min(...R.map(q=>q[1]))-p,x1=Math.max(...R.map(q=>q[2]))+p,y1=Math.max(...R.map(q=>q[3]))+p,s=Math.min(6,r.width/(x1-x0),h/(y1-y0)),lock=V.zl;
+    V.zl=false;V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=top+h/2-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
+  const hitAt=(ev,list,box)=>{const r=stg.getBoundingClientRect(),x=(ev.clientX-r.left-V.tx)/V.s,y=(ev.clientY-r.top-V.ty)/V.s,p=14/V.s;
+    return list.map(i=>({i,b:box(i)})).filter(({b})=>b&&x>=b[0]-p&&x<=b[0]+b[2]+p&&y>=b[1]-p&&y<=b[1]+b[3]+p).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0]};
+  stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2'))return;
+    const h=hitAt(ev,V.marks.filter(m=>!m.del),bb);if(!h)return;const c=V.co.find(c=>c.mark_id===h.i.id&&!c.del);if(!c)return;
+    clearTimeout(V.tap);select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();zoomPair(h.b,e);setTimeout(()=>{if(V.sel===c.id)zoomPair(h.b,e)},450)});
   function frame(c){const m=V.marks.find(x=>x.id===c.mark_id),e=cds.get(c.id);if(!m||!e)return;const r=stg.getBoundingClientRect(),b=bb(m),pad=28;
     if(V.zl){const x=b[0]+b[2]/2,y=b[1]+b[3]/2,sx=V.tx+x*V.s,sy=V.ty+y*V.s;if(sx<0||sx>r.width||sy<60||sy>r.height-150){V.tx=r.width/2-x*V.s;V.ty=r.height/2-y*V.s;setT()}return}
     const
@@ -188,7 +198,8 @@ async function openPage(row,back,nav,swap){
     if(x.shape){const m=commit(x.shape);V.auto?mkCallout(m):chip(m)}else ink()}
   stg.onpointerup=stg.onpointercancel=e=>{
     ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;const x=g;if(!x)return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';
-    if(x.m==='pan'&&x.moved<4){const w=wp(e),m=V.marks.find(m=>!m.del&&outl(m).some(q=>D(q,w)<16/V.s));if(m){if(V.locked){const c=V.co.find(c=>c.mark_id===m.id&&!c.del);c&&(App.compact()?focus(c):select(c.id))}else mkCallout(m)}else select(null)}
+    if(x.m==='pan'&&x.moved<4){const w=wp(e),m=V.marks.find(m=>!m.del&&outl(m).some(q=>D(q,w)<16/V.s));if(m){const open=()=>{if(V.locked){const c=V.co.find(c=>c.mark_id===m.id&&!c.del);c&&(App.compact()?focus(c):select(c.id))}else mkCallout(m)};
+      clearTimeout(V.tap);App.compact()?V.tap=setTimeout(open,300):open()}else select(null)}
     else if(x.m==='er'){if(x.b.ink.length||x.b.marks.length)hPush(eraseEntry(x.b))}
     else if(x.m==='pen')finishPen(x)};
   /* Space bar: hold it and drag to move around the page, even with the pen on (also while a stroke is in progress) */

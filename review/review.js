@@ -114,6 +114,16 @@ async function open(id,opts={}){
     e.classList.toggle('open',V.open.has(c.id));Thread.strip(e.querySelector('.mst'),c.body?.files,V.loc);chips(e.querySelector('.fl'),c.body?.files,V.loc)}
   /* opening a note you were tagged in takes its star away (and marks the tag as read) */
   function seen(c){if(!V.tags.has(c.id))return;V.tags.delete(c.id);App.notify.readFor(c.id);const e=cds.get(c.id);e&&fill(e,c);people()}
+  /* double-click a mark: zoom so it and its callout fill the screen */
+  function zoomPair(b,e){const r=stg.getBoundingClientRect(),top=60,h=r.height-top-(App.compact()?130:100),p=14,R=[[b[0],b[1],b[0]+b[2],b[1]+b[3]]];
+    if(e&&e.offsetWidth)R.push([e.offsetLeft,e.offsetTop,e.offsetLeft+e.offsetWidth,e.offsetTop+e.offsetHeight]);
+    const x0=Math.min(...R.map(q=>q[0]))-p,y0=Math.min(...R.map(q=>q[1]))-p,x1=Math.max(...R.map(q=>q[2]))+p,y1=Math.max(...R.map(q=>q[3]))+p,s=Math.min(6,r.width/(x1-x0),h/(y1-y0)),lock=V.zl;
+    V.zl=false;V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=top+h/2-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
+  const hitAt=(ev,list,box)=>{const r=stg.getBoundingClientRect(),x=(ev.clientX-r.left-V.tx)/V.s,y=(ev.clientY-r.top-V.ty)/V.s,p=14/V.s;
+    return list.map(i=>({i,b:box(i)})).filter(({b})=>b&&x>=b[0]-p&&x<=b[0]+b[2]+p&&y>=b[1]-p&&y<=b[1]+b[3]+p).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0]};
+  stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2,.vpop'))return;
+    const h=hitAt(ev,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return;const c=h.i;
+    toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450)});
   function frame(c){const m=mark(c),e=cds.get(c.id);if(!m||!e)return;const r=stg.getBoundingClientRect(),b=Geo.bb(m,V.W),pad=28,
       x0=Math.min(b[0],e.offsetLeft)-pad,y0=Math.min(b[1],e.offsetTop)-pad,x1=Math.max(b[0]+b[2],e.offsetLeft+e.offsetWidth)+pad,y1=Math.max(b[1]+b[3],e.offsetTop+e.offsetHeight)+pad,
       availH=r.height-(App.compact()?150:130),fitS=Math.min(r.width/(x1-x0),availH/(y1-y0),1.4),s=V.s>fitS?fitS:(App.compact()&&V.s<.6?Math.min(fitS,.8):V.s);
