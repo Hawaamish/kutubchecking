@@ -182,3 +182,54 @@ select option{background:Canvas;color:CanvasText}
 .msgs>.msg .mh b{color:color-mix(in srgb,var(--c) 65%,var(--ink));font-size:.82rem}
 .msgs>.msg.gone{align-self:center;margin:0}
 .msgs>.rsv{align-self:center}
+/* chat layout: replies scroll, one-line composer stays at the bottom */
+.comp{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:.35rem;align-items:end;position:sticky;bottom:0;z-index:3;padding:.5rem 0;background:var(--bg);border-top:1px solid var(--bd)}
+.comp>.row{display:contents}.comp .sp,.comp .hint{display:none}
+.comp .pf{grid-row:1;grid-column:1/-1}.comp .pf:empty{display:none}
+.comp .ta-wrap{grid-row:2;grid-column:3;border-radius:22px}
+.comp .tgb{grid-row:2;grid-column:1}.comp .at3{grid-row:2;grid-column:2}.comp .send{grid-row:2;grid-column:4}
+.thr .comp .btn{min-height:2.9rem;border-radius:99px}
+.card2 .comp .tgb{display:none}.card2 .comp{background:transparent;position:static}
+.card2 .msgs,.thr:not(.big) .msgs{max-height:min(55vh,420px);overflow-y:auto;overscroll-behavior:contain}
+.card2 .msgs{max-height:240px}
+.bb{padding-bottom:0}
+.bb:not(:has(.comp)){padding-bottom:1.1rem}
+.bb>.thr{display:flex;flex-direction:column;flex:1 0 auto}
+.bb>.thr .msgs{max-height:none;overflow:visible}
+.bb>.thr .comp{margin-top:auto;padding-bottom:.8rem}
+/* modern composer: one floating pill with round icon buttons */
+.comp,.card2 .comp,.bb>.thr .comp{position:sticky;bottom:.5rem;gap:2px;margin-bottom:.5rem;padding:4px;border:1px solid var(--bd);border-radius:26px;background:color-mix(in srgb,var(--ink) 8%,var(--bg));box-shadow:0 6px 18px -8px rgba(0,0,0,.45);transition:border-color .2s}
+.bb>.thr .comp{margin-top:auto}.card2 .comp{position:static;margin:.4rem 0 0}
+.comp:focus-within{border-color:var(--acc)}
+.comp .ta-wrap,.comp .ta-wrap:focus-within{border:0;background:transparent;box-shadow:none;border-radius:0;align-self:center}
+.comp .ta-wrap textarea,.bb .comp .ta-wrap textarea{min-height:38px}
+.thr .comp :is(.tgb,.at3,.send){width:38px;height:38px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;font-size:0;display:grid;place-items:center;color:var(--mut)}
+.thr .comp :is(.tgb,.at3):hover{background:var(--gl2);color:var(--ink)}
+.thr .comp .send{background:var(--acc);color:var(--bg)}
+.thr .comp :is(.tgb,.at3,.send)::before{content:'';width:20px;height:20px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.comp .tgb{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/%3E%3C/svg%3E")}
+.comp .at3{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11l-9 9a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8'/%3E%3C/svg%3E")}
+.comp .send{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 20l18-8L3 4v6l12 2-12 2z'/%3E%3C/svg%3E")}
+[dir=rtl] .comp .send::before{transform:scaleX(-1)}
+/* softer balloons */
+.msgs>.msg:not(.gone){border-width:1.5px;box-shadow:0 2px 6px -3px rgba(0,0,0,.35)}
+.msgs>.msg:not(.gone)::before{top:-1.5px}
+.msgs>.msg .mh{gap:.45rem;font-size:.74rem}
+.msgs>.msg .mh button{font-size:.72rem;opacity:.65;min-height:0;padding:0 .2rem}
+/* threads pane as a chat screen: header, messages, input bar at the very bottom */
+.hdet{padding-bottom:0}
+.hdet>.list{display:flex;flex-direction:column;min-height:100%}
+.hdet>.list>.row:first-child{padding-bottom:.6rem;border-bottom:1px solid var(--bd)}
+.hdet>.list>.thr{display:flex;flex-direction:column;flex:1 0 auto}
+.hdet .thr .msgs{max-height:none;overflow:visible;gap:.9rem;padding-block:.8rem}
+.hdet .thr .comp{margin:auto 0 0;bottom:.8rem;padding-block:6px}
+.hdet .thr::after{content:'';height:.8rem}
+/* flat input bar with a plain send arrow */
+.comp,.card2 .comp,.bb>.thr .comp{border-radius:16px;box-shadow:0 4px 20px -6px rgba(0,0,0,.5)}
+.thr .comp .send{background:transparent;color:var(--acc)}
+.thr .comp .send::before{width:24px;height:24px}
+/* bubbles: own filled, others soft; square top corner on the sender's side */
+.msgs>.msg:not(.gone)::before{display:none}
+.msgs>.msg:not(.gone){--fill:color-mix(in srgb,var(--ink) 8%,var(--bg));max-width:75%;padding:.6rem .9rem;border-radius:14px;border-start-start-radius:2px}
+.msgs>.msg.mine:not(.gone){--fill:color-mix(in srgb,var(--c) 72%,#000);color:#fff;border-start-start-radius:14px;border-start-end-radius:2px}
+.msgs>.msg.mine:not(.gone) :is(.mh,.mh b,.mh button,.mh span,.hs,.mt){color:#fff}

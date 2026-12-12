@@ -33,11 +33,11 @@ function strip(host,files,loc={},max=3){host.innerHTML='';const L=files||[];host
 async function load(c){const{data,error}=await sb.from('messages').select('id,author_id,body,body_text,mentions,created_at,edited_at,deleted_at').eq('callout_id',c.id).order('created_at');if(error)throw error;c.msgs=data||[]}
 /* ctx = {pageId, team():[profiles], col(id), nm(id), who?(id), loc:{}, changed(c)} */
 function mount(host,c,ctx){
-  c.rf=c.rf||new Set();let pend=[],editing=null,ctl=null;
+  c.rf=c.rf||new Set();let pend=[],editing=null,ctl=null,seen=0;
   const me=App.me,col=ctx.col,nm=ctx.nm,person=id=>(ctx.who&&ctx.who(id))||ctx.team().find(p=>p.id===id);
   const changed=()=>{(c.rf||[]).forEach(f=>f());ctx.changed&&ctx.changed(c)};
   const refresh=async(note)=>{try{await load(c);changed()}catch(e){toast((note||'The thread')+' could not be refreshed: '+e.message,1)}};
-  host.innerHTML=`<div class="tr-h"></div><div class="msgs"></div><div class="comp"><div class="ta-wrap"><div class="mir" dir="auto"></div><textarea dir="auto" rows="1" placeholder="Reply, or type @ to tag a teammate… (paste images)"></textarea></div><div class="fl pf"></div>
+  host.innerHTML=`<div class="tr-h"></div><div class="msgs"></div><div class="comp"><div class="ta-wrap"><div class="mir" dir="auto"></div><textarea dir="auto" rows="1" placeholder="Type a message"></textarea></div><div class="fl pf"></div>
     <div class="row"><button type="button" class="btn tgb" title="Tag a teammate" aria-label="Tag a teammate">@</button><button type="button" class="btn at3">Attach</button><input type="file" hidden accept="image/*,application/pdf"><span class="sp"></span><span class="muted small hint">Ctrl+Enter to send</span><button class="btn primary send">Send</button></div></div>`;
   const q=s=>host.querySelector(s),ta=q('textarea');
   ctl=Mention.attach(ta,q('.mir'),{team:ctx.team});
@@ -50,6 +50,7 @@ function mount(host,c,ctx){
       ${editing===m.id?`<textarea class="ed" dir="auto">${esc(m.body_text)}</textarea><div class="row"><button class="btn primary" data-s="${m.id}">Save</button><button class="btn" data-c>Cancel</button></div>`:`<div class="mt" dir="auto">${Mention.html(m.body_text,(m.mentions||[]).map(person).filter(Boolean))}</div><div class="fl" data-f="${m.id}"></div>`}</div>`).join('');
     M.forEach(m=>{const f=host.querySelector(`[data-f="${m.id}"]`);f&&chips(f,m.body?.files,ctx.loc)});
     const ed=host.querySelector('.ed');ed&&App.bidi(ed);
+    if(M.length!==seen){seen=M.length;requestAnimationFrame(()=>{const L=q('.msgs'),b=host.closest('.bb');L.scrollTop=L.scrollHeight;if(b&&M.length)b.scrollTop=b.scrollHeight})}
     host.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{editing=b.dataset.e;msgs()});host.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{editing=null;msgs()});
     host.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{const t=host.querySelector('.ed').value.trim(),old=c.msgs.find(m=>m.id===b.dataset.s),
       {error}=await sb.from('messages').update({body:{text:t,files:old.body?.files||[]},body_text:t,mentions:Mention.find(t,ctx.team())}).eq('id',old.id);if(error)return toast(error.message,1);editing=null;await refresh('Message saved, but the thread')});
