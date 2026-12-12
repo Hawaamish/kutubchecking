@@ -164,3 +164,10 @@ select option{background:Canvas;color:CanvasText}
 .pop .ph{position:sticky;top:0;z-index:4;background:var(--bg);padding:.9rem 0 .6rem;border-bottom:1px solid var(--bd);margin-bottom:.8rem}
 .pop .ph h2{margin:0}
 @media (max-width:700px){.mdl:has(>.pop){padding:0}.mdl>.card.pop{max-height:100dvh!important;height:100dvh;border-radius:0}}
+
+/* resolved callouts: green tag on the top edge, green frame */
+.card2 .ch .rtk:not([hidden]){position:absolute;top:-.95rem;inset-inline-end:.6rem;width:auto;height:auto;gap:.25rem;padding:.2rem .7rem .2rem .5rem;border-radius:99px;background:#15803d;color:#fff;font-size:.8rem;font-weight:700;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);z-index:2}
+.card2 .ch .rtk:not([hidden])::after{content:'Resolved'}
+.card2 .ch .rtk svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:3}
+.card2:has(.ch .rtk:not([hidden])){border:2.5px solid #22c55e}
+.card2.done:not(.dimc){opacity:1;filter:none}
