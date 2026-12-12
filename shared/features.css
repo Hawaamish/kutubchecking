@@ -151,3 +151,16 @@ select option{background:Canvas;color:CanvasText}
 .rp .acc:has([data-v]:checked){border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
 .rp .acc:has([data-v]:not(:checked)){opacity:.65}
 .rp .ah{flex-wrap:wrap;padding:.6rem .7rem;gap:.4rem}.rp .ah input{width:1.15rem;height:1.15rem;accent-color:var(--acc)}
+
+/* admin tools as cards */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:.9rem;align-items:stretch}
+.tgrid>.card{display:flex;flex-direction:column;gap:.6rem;padding:1.1rem}
+.tgrid>.card>.row:last-child{margin-top:auto}
+.tgrid h2{display:flex;align-items:center;gap:.6rem;font-size:1.05rem;margin:0}
+.ti{display:grid;place-items:center;width:2.3rem;height:2.3rem;border-radius:12px;background:var(--gl2);color:var(--acc)}
+.tgrid>.dz{border-color:var(--bad)}.tgrid>.dz .ti{color:var(--bad)}
+/* task pop-ups */
+.mdl>.card.pop{width:min(56rem,100%)!important;max-height:92dvh!important;padding:0 1.1rem 1.1rem;background:var(--bg)}
+.pop .ph{position:sticky;top:0;z-index:4;background:var(--bg);padding:.9rem 0 .6rem;border-bottom:1px solid var(--bd);margin-bottom:.8rem}
+.pop .ph h2{margin:0}
+@media (max-width:700px){.mdl:has(>.pop){padding:0}.mdl>.card.pop{max-height:100dvh!important;height:100dvh;border-radius:0}}

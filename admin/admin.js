@@ -23,10 +23,10 @@ async function load(){
 }
 function show(t,nopush){
   S.tab=t;if(!nopush&&t!==S.cur){try{history.pushState({tab:t},'')}catch{}}S.cur=t;Hub.unmount();
-  $('#tabs').innerHTML=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['tools','Tools']].map(([k,l])=>`<button data-t="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
+  $('#tabs').innerHTML=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['tools','Tools']].map(([k,l])=>`<button data-t="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));badge();App.tabBadge($('#tabs [data-t=threads]'),App.inbox.n);
   const pane=$('#pane');pane.style.animation='none';void pane.offsetWidth;pane.style.animation='';
-  ({inbox,threads:p=>Hub.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools})[t](pane);
+  ({inbox,threads:p=>Hub.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>{p.innerHTML='';Usage.mount(p)}})[t](pane);
 }
 /* ----- badge: one small request for all three counts ----- */
 async function badge(){
@@ -125,11 +125,18 @@ async function grid(){
   const[{data},dues]=await Promise.all([sb.from('page_overview').select('*').eq('batch_id',S.batch).order('page_number'),Review.dueMap(S.batch)]);
   Review.grid($('#grid'),data||[],'No pages in this revision yet. Use Upload pages.',{dues,del:true,onDeleted:grid});
 }
+/* focused pop-up for one task; only the close button or Esc closes it, so a stray tap loses nothing */
+function popup(title,fill){
+  const b=bOf(S.batch),m=App.modal(`<div class="ph row"><div class="sp"><h2>${title}</h2><span class="muted small">${b?esc(b.name||'')+' · revision '+b.revision:''}</span></div><button type="button" class="ib" data-x aria-label="Close">${icon('x',18)}</button></div><div class="list pb"></div>`,'pop');
+  m.dataset.lock=1;
+  const kd=e=>{if(e.key==='Escape'&&m===[...document.querySelectorAll('.mdl')].at(-1))close()},
+    close=()=>{if(m.querySelector('[data-k]:disabled')&&m.querySelector('#pg')?.style.width!=='100%')return toast('Please wait for the upload to finish',1);document.removeEventListener('keydown',kd);m.close();grid()};
+  document.addEventListener('keydown',kd);m.querySelector('[data-x]').onclick=close;fill(m.querySelector('.pb'))}
 function pages(el){
-  el.innerHTML=`<div class="glass card list">${projectBar()}<div class="row"><button class="btn" id="bu">Upload pages</button><button class="btn" id="ba">Assign pages</button></div><div id="pu" hidden></div><div id="pa" hidden></div></div><div id="grid" style="margin-top:1rem"></div>`;
+  el.innerHTML=`<div class="glass card list">${projectBar()}<div class="row"><button class="btn" id="bu">Upload pages</button><button class="btn" id="ba">Assign pages</button></div></div><div id="grid" style="margin-top:1rem"></div>`;
   wireBar(()=>pages(el));
-  const tg=(id,f)=>{const p=$('#'+id);const was=!p.hidden;$('#pu').hidden=$('#pa').hidden=true;if(!was){p.hidden=false;f(p)}};
-  $('#bu').onclick=()=>tg('pu',uploadPanel);$('#ba').onclick=()=>tg('pa',assignPanel);grid();
+  $('#bu').onclick=()=>popup('Upload pages',uploadPanel);$('#ba').onclick=()=>popup('Assign pages',assignPanel);
+  grid();
 }
 async function enc(bmp,w,qq){const k=Math.min(1,w/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   return{blob:await new Promise(r=>c.toBlob(r,'image/webp',qq)),w:c.width,h:c.height}}
@@ -196,18 +203,17 @@ async function assignPanel(p){
 
 /* ----- Tools ----- */
 function tools(el){
-  setTimeout(()=>Usage.mount(el.firstElementChild),0);
-  el.innerHTML=`<div class="list">
-  <div class="glass card list"><h2>Email for passwords</h2><p class="muted small">New and reset passwords are emailed from this address. Nothing else is emailed: tags and alerts stay inside the app.</p>
-    <label class="small muted">Sender email<input id="mf" type="email" placeholder="name@yourdomain.com" autocomplete="off"></label><label class="small muted">Sender name (optional)<input id="mn" placeholder="Research Space" autocomplete="off"></label>
+  el.innerHTML=`<div class="tgrid">
+  <div class="glass card list"><h2><span class="ti">${icon('send',20)}</span>Email for passwords</h2><p class="muted small">New and reset passwords are emailed from this address. Nothing else is emailed: tags and alerts stay inside the app.</p>
+    <label class="small muted">Sender email<input id="mf" type="email" placeholder="name@yourdomain.com" autocomplete="off"></label><label class="small muted">Sender name (optional)<input id="mn" placeholder="Tanqeeh al Safahaat" autocomplete="off"></label>
     <div class="row"><button class="btn primary" id="ms">Save sender</button><button class="btn" id="te">Send test email to me</button></div><div id="ti" class="small"></div>
     <details class="small muted"><summary>How to turn email on</summary><ol><li>Make sure this mailbox can send mail (for Gmail or Google Workspace create an <b>App password</b>: Google Account → Security → 2-Step Verification → App passwords).</li><li>Supabase → Edge Functions → <b>Secrets</b>, add <code>SMTP_USER</code> (the same address as above), <code>SMTP_PASS</code>, <code>SMTP_HOST</code> and <code>SMTP_PORT</code>.</li><li>Save the sender here, then press the test button.</li></ol></details></div>
-  <div class="glass card list"><h2>Notification sound</h2><p class="muted small">Tags and assignments pop up inside the app with a sound. Pick a built-in tone or upload your own short clip. This is saved on this device.</p><div class="row"><button class="btn" id="sd">Sound settings</button><button class="btn" id="sp">Play test</button></div></div>
-  <div class="glass card list"><h2>Push update</h2><p class="muted small">After you upload new files to your hosting, press this. Everyone who has the app open is offered a safe refresh and keeps their place and unsaved work.</p><input id="un" placeholder="Short note, e.g. New thread features"><label class="check"><input type="checkbox" id="ur"> Ask people to refresh as soon as it is safe</label><div class="row"><button class="btn primary" id="up">Push update</button></div></div>
-  <div class="glass card list"><h2>Your admin edit code</h2><p class="muted small">Needed to change a note after it has been submitted. Leave "current code" empty if you have not set one yet.</p><input id="cc" type="password" placeholder="Current code" autocomplete="off"><input id="nc" type="password" placeholder="New code (6+ characters)" autocomplete="off"><div class="row"><button class="btn" id="sc">Save code</button></div></div>
-  <div class="glass card list"><h2>Your password</h2><div class="row"><button class="btn" id="mp">Change my password</button></div></div>
-  <div class="glass card list"><h2>Backup</h2><p class="muted small">Downloads every note, thread, assignment and the history log as one file. Page images are not included. Keep the file somewhere safe, for example your Google Drive.</p><div class="row"><button class="btn" id="bk">Download backup</button><span class="small muted" id="bs"></span></div></div>
-  <div class="glass card list dz"><h2>Danger zone</h2><p class="muted small">Erases every project, page image, note, thread, assignment and notification so you can start from new. People (accounts) and your admin code stay. It needs your admin code and cannot be undone, so download a backup first.</p><div class="row"><button class="btn bad" id="wp">${icon('trash',15)} Erase all data and start new</button></div></div></div>`;
+  <div class="glass card list"><h2><span class="ti">${icon('vol',20)}</span>Notification sound</h2><p class="muted small">Tags and assignments pop up inside the app with a sound. Pick a built-in tone or upload your own short clip. This is saved on this device.</p><div class="row"><button class="btn" id="sd">Sound settings</button><button class="btn" id="sp">Play test</button></div></div>
+  <div class="glass card list"><h2><span class="ti">${icon('up',20)}</span>Push update</h2><p class="muted small">After you upload new files to your hosting, press this. Everyone who has the app open is offered a safe refresh and keeps their place and unsaved work.</p><input id="un" placeholder="Short note, e.g. New thread features"><label class="check"><input type="checkbox" id="ur"> Ask people to refresh as soon as it is safe</label><div class="row"><button class="btn primary" id="up">Push update</button></div></div>
+  <div class="glass card list"><h2><span class="ti">${icon('lock',20)}</span>Your admin edit code</h2><p class="muted small">Needed to change a note after it has been submitted. Leave "current code" empty if you have not set one yet.</p><input id="cc" type="password" placeholder="Current code" autocomplete="off"><input id="nc" type="password" placeholder="New code (6+ characters)" autocomplete="off"><div class="row"><button class="btn" id="sc">Save code</button></div></div>
+  <div class="glass card list"><h2><span class="ti">${icon('unlock',20)}</span>Your password</h2><div class="row"><button class="btn" id="mp">Change my password</button></div></div>
+  <div class="glass card list"><h2><span class="ti">${icon('layers',20)}</span>Backup</h2><p class="muted small">Downloads every note, thread, assignment and the history log as one file. Page images are not included. Keep the file somewhere safe, for example your Google Drive.</p><div class="row"><button class="btn" id="bk">Download backup</button><span class="small muted" id="bs"></span></div></div>
+  <div class="glass card list dz"><h2><span class="ti">${icon('trash',20)}</span>Danger zone</h2><p class="muted small">Erases every project, page image, note, thread, assignment and notification so you can start from new. People (accounts) and your admin code stay. It needs your admin code and cannot be undone, so download a backup first.</p><div class="row"><button class="btn bad" id="wp">${icon('trash',15)} Erase all data and start new</button></div></div></div>`;
   $('#wp',el).onclick=async()=>{if(await Danger.wipeAll()){await App.beforeReload();location.reload()}};
   rpc('get_mail_settings').then(s=>{$('#mf',el).value=s?.from_email||'';$('#mn',el).value=s?.from_name||''}).catch(()=>{$('#ti',el).innerHTML='<span class="muted">Run the database update (supabase/update.sql) to save a sender address.</span>'});
   $('#ms',el).onclick=async e=>{e.target.disabled=true;try{await rpc('set_mail_settings',{p_from_email:$('#mf',el).value.trim(),p_from_name:$('#mn',el).value.trim()});toast('Sender saved')}catch(er){fail(er)}e.target.disabled=false};
@@ -218,7 +224,7 @@ function tools(el){
   $('#mp',el).onclick=()=>App.pwModal('Change your password');
   $('#bk',el).onclick=async e=>{e.target.disabled=true;try{const T=['profiles','projects','batches','pages','researcher_assignments','researcher_assignment_history','reviewer_assignments','edit_requests','marks','callouts','messages','attachments','ink_layers','audit_log'],out={exported_at:new Date().toISOString()};
       for(const t of T){$('#bs',el).textContent='Reading '+t+'…';let rows=[],from=0;for(;;){const{data,error}=await sb.from(t).select('*').range(from,from+999);if(error){if(t==='researcher_assignment_history')break;throw error}rows.push(...data);if(data.length<1000)break;from+=1000}out[t]=rows}
-      const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a2.download='research-space-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a2);a2.click();a2.remove();$('#bs',el).textContent='Downloaded';toast('Backup downloaded')}catch(er){fail(er);$('#bs',el).textContent=''}e.target.disabled=false};
+      const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a2.download='tanqeeh-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a2);a2.click();a2.remove();$('#bs',el).textContent='Downloaded';toast('Backup downloaded')}catch(er){fail(er);$('#bs',el).textContent=''}e.target.disabled=false};
 }
 return{home};
 })();
