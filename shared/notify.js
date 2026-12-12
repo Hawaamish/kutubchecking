@@ -29,22 +29,24 @@ const txt=n=>n.payload?.preview||'';
 const when=t=>ago(t);
 /* ---------- list in the panel ---------- */
 function rows(){const L=N.items.filter(n=>N.tab==='all'||KIND(n)==='mention');
-  return L.map(n=>`<button class="ni ${n.read_at?'':'unread'}" data-id="${esc(n.id)}">${'<span class="nic k-'+KIND(n)+'">'+icon(KIC[KIND(n)],16)+'</span>'}<span class="nbd"><b>${esc(n.title)}</b>${txt(n)?`<small dir="auto">${esc(txt(n))}</small>`:''}</span><span class="ntm">${esc(when(n.created_at))}</span>${n.read_at?'':'<i class="nd"></i>'}</button>`).join('')
+  return L.map(n=>`<div class="ni ${n.read_at?'':'unread'}" data-id="${esc(n.id)}" role="button" tabindex="0">${'<span class="nic k-'+KIND(n)+'">'+icon(KIC[KIND(n)],16)+'</span>'}<span class="nbd"><b>${esc(n.title)}</b>${txt(n)?`<small dir="auto">${esc(txt(n))}</small>`:''}</span><span class="ntm">${esc(when(n.created_at))}</span>${n.read_at?'':'<i class="nd"></i>'}<span class="nacts"><button data-na="rd" title="${n.read_at?'Mark unread':'Mark read'}" aria-label="${n.read_at?'Mark unread':'Mark read'}">${icon(n.read_at?'bell':'check',14)}</button><button data-na="x" title="Ignore: clear from inbox" aria-label="Ignore">${icon('x',14)}</button></span></div>`).join('')
     ||`<div class="nempty">${icon('bell',34)}<span>${N.tab==='mention'?'Nobody has tagged you yet.':'You are all caught up.'}</span></div>`}
 function draw(){if(!panel)return;const nm=N.items.filter(n=>KIND(n)==='mention'&&!n.read_at).length;
   panel.querySelector('.nlist').innerHTML=rows();panel.querySelector('[data-tab=mention] small').textContent=nm?nm:'';
   panel.querySelectorAll('.ntab').forEach(b=>b.classList.toggle('on',b.dataset.tab===N.tab));
   panel.querySelector('.nsnd').innerHTML=icon(P.on?'vol':'mute',16)+`<span>${P.on?'Sound on':'Sound off'}</span>`;
-  panel.querySelectorAll('.ni').forEach(b=>b.onclick=()=>go(N.items.find(x=>x.id===b.dataset.id)))}
+  panel.querySelectorAll('.ni').forEach(b=>{const n=()=>N.items.find(x=>x.id===b.dataset.id);
+    b.onclick=e=>{const a=e.target.closest('[data-na]');if(!a)return go(n());e.stopPropagation();a.dataset.na==='x'?dismiss(n()):toggleRead(n())};
+    b.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===b){e.preventDefault();go(n())}}})}
 async function loadItems(){const{data,error}=await sb.from('notifications').select('id,kind,title,payload,created_at,read_at').eq('user_id',N.uid).order('created_at',{ascending:false}).limit(40);
   if(error){App.toast(error.message,1);return}N.items=data||[];N.loaded=true;draw()}
 function build(){panel=document.createElement('div');panel.className='npanel glass';
-  panel.innerHTML=`<div class="nh"><b>Notifications</b><span class="sp"></span><button class="ib" data-all>Mark all read</button><button class="ib" data-cfg title="Sound settings" aria-label="Sound settings">${icon('vol',16)}</button></div>
+  panel.innerHTML=`<div class="nh"><b>Notifications</b><span class="sp"></span><button class="ib" data-all>Mark all read</button><button class="ib" data-clr title="Remove every read notification">Clear read</button><button class="ib" data-cfg title="Sound settings" aria-label="Sound settings">${icon('vol',16)}</button></div>
   <div class="ntabs"><button class="ntab on" data-tab="all">All</button><button class="ntab" data-tab="mention">Tags <small></small></button></div><div class="nlist"></div>
   <div class="nf"><button class="ib nsnd"></button><span class="muted small">Alerts show here only. No emails or phone messages.</span></div>`;
   document.body.append(panel);
   panel.querySelectorAll('.ntab').forEach(b=>b.onclick=()=>{N.tab=b.dataset.tab;draw()});
-  panel.querySelector('[data-all]').onclick=markAll;panel.querySelector('[data-cfg]').onclick=settings;
+  panel.querySelector('[data-all]').onclick=markAll;panel.querySelector('[data-clr]').onclick=clearRead;panel.querySelector('[data-cfg]').onclick=settings;
   panel.querySelector('.nsnd').onclick=()=>{P.on=!P.on;saveP();draw();if(P.on)play()}}
 function toggle(force){const on=force??!N.open;if(on===N.open)return;N.open=on;
   if(on){if(!panel)build();stack&&stack.replaceChildren();draw();requestAnimationFrame(()=>panel.classList.add('in'));if(!N.loaded)loadItems();
@@ -57,6 +59,18 @@ async function markRead(n){if(!n||n.read_at||String(n.id).startsWith('local-'))r
   const{error}=await sb.from('notifications').update({read_at:n.read_at}).eq('id',n.id);if(error)App.toast(error.message,1)}
 async function markAll(){if(!N.unread)return;const now=new Date().toISOString();N.items.forEach(n=>n.read_at=n.read_at||now);N.unread=0;badge();draw();
   const{error}=await sb.from('notifications').update({read_at:now}).eq('user_id',N.uid).is('read_at',null);if(error)App.toast(error.message,1);document.dispatchEvent(new CustomEvent('rs-notify-read'))}
+/* read / unread toggle and Ignore (removes the notification from this person's list) */
+async function toggleRead(n){if(!n||String(n.id).startsWith('local-'))return;if(!n.read_at)return markRead(n);
+  n.read_at=null;N.unread++;badge();draw();
+  const{error}=await sb.from('notifications').update({read_at:null}).eq('id',n.id);if(error)App.toast(error.message,1)}
+async function dismiss(n){if(!n)return;const i=N.items.indexOf(n);if(i>=0)N.items.splice(i,1);if(!n.read_at){N.unread=Math.max(0,N.unread-1)}badge();draw();
+  if(String(n.id).startsWith('local-'))return;
+  const{error}=await sb.from('notifications').delete().eq('id',n.id);
+  if(error){if(i>=0)N.items.splice(i,0,n);if(!n.read_at)N.unread++;badge();draw();App.toast('Could not clear it: '+error.message+' (run supabase/update4.sql once)',1)}}
+async function clearRead(){const gone=N.items.filter(n=>n.read_at&&!String(n.id).startsWith('local-'));if(!gone.length)return App.toast('No read notifications to clear');
+  const keep=N.items;N.items=N.items.filter(n=>!n.read_at);draw();
+  const{error}=await sb.from('notifications').delete().eq('user_id',N.uid).not('read_at','is',null);
+  if(error){N.items=keep;draw();return App.toast('Could not clear: '+error.message+' (run supabase/update4.sql once)',1)}App.toast('Read notifications cleared')}
 /* opening a thread clears the tags / assignments that pointed at it */
 async function readFor(cid){if(!N.uid||!cid)return;const now=new Date().toISOString();
   const{data,error}=await sb.from('notifications').update({read_at:now}).eq('user_id',N.uid).is('read_at',null).filter('payload->>callout_id','eq',cid).select('id');

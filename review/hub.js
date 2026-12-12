@@ -38,6 +38,13 @@ async function mount(el){
   async function setRead(c,read){
     const u=!read&&(c.last?c.last.author_id!==me.id:c.assigned_to===me.id);flip(c,u);
     const{error}=await sb.from('thread_reads').upsert({user_id:me.id,callout_id:c.id,last_read_at:read?new Date().toISOString():new Date(0).toISOString()});if(error)toast(error.message,1)}
+  /* Ignore: clears the thread from this person's inbox only. It comes back by itself if someone writes in it again. */
+  async function ignore(c){const was=c.unread;
+    const{error}=await sb.rpc('ignore_thread',{p_callout:c.id});
+    if(error)return toast(/ignore_thread|ignored_at/.test(error.message)?'Run supabase/update4.sql once in Supabase to enable Ignore':error.message,1);
+    const i=rows.findIndex(x=>x.id===c.id);if(i>=0)rows.splice(i,1);if(was)setTotal(unreadAll-1);
+    if(sel===c.id){sel=null;const d=q('.hdet');if(d&&!App.compact())d.innerHTML=`<div class="hempty">${icon('inbox',44)}<b>Select a thread</b><span class="small">Read it, reply, tag a teammate with @, or jump to the page. J and K move up and down.</span></div>`;document.querySelector('.hubd .bk')?.click()}
+    list();toast('Cleared from your inbox. It returns if someone replies.')}
   async function resolve(c){const to=c.status==='resolved'?(c.count?'in_discussion':'open'):'resolved',{error}=await sb.from('callouts').update({status:to}).eq('id',c.id);if(error)return toast(error.message,1);c.status=to;toast(to==='resolved'?'Thread resolved':'Thread reopened');
     const r=q(`.hrow[data-c="${c.id}"]`);if(r&&!FM[F](c)){r.classList.add('out');setTimeout(list,240)}else list()}
   /* ----- list ----- */
@@ -58,7 +65,7 @@ async function mount(el){
       <div class="hb"><div class="hl1"><b class="hpgn">Page ${c.pageNo??'?'}</b><span class="hnum">#${c.number}</span>${c.status==='resolved'?`<span class="hdone big" title="Resolved: no longer in discussion">${icon('tick',20)}</span>`:''}<span class="hwho">${esc(nm(c.author_id))}</span><span class="sp"></span>${c.mentionsMe?`<span class="hic tg" title="Tagged you">${icon('at',13)}</span>`:''}${c.assigned_to===me.id?`<span class="hic" title="Assigned to you">${icon('go',13)}</span>`:''}<span class="htime">${ago(c.lastAt)}</span></div>
       <div class="hl2" dir="auto">${c.last?`<b>${esc(nm(c.last.author_id))}:</b> ${esc(c.last.body_text)}`:esc(c.body_text||'(empty note)')}</div>
       <div class="hl3">${c.status==='resolved'?`<span class="hdone" title="Resolved">${icon('tick',17)}</span>`:`<i class="sd2 st-${esc(c.status)}"></i>`}<span>${esc(Thread.stText[c.status]||c.status)}</span>${c.count?`<span>· ${c.count} repl${c.count===1?'y':'ies'}</span>`:''}${c.assigned_to&&c.assigned_to!==me.id?`<span>· → ${esc(nm(c.assigned_to))}</span>`:''}</div></div>
-      ${c.unread?'<i class="ud" title="Unread"></i>':''}<div class="hact"><button data-a="res" title="${c.status==='resolved'?'Reopen':'Resolve'}" aria-label="Resolve">${icon('check',16)}</button><button data-a="rd" title="${c.unread?'Mark read':'Mark unread'}" aria-label="Toggle read">${icon('eye',16)}</button><button data-a="go" title="Go to page" aria-label="Go to page">${icon('go',16)}</button></div></div></div>`};
+      ${c.unread?'<i class="ud" title="Unread"></i>':''}<div class="hact"><button data-a="res" title="${c.status==='resolved'?'Reopen':'Resolve'}" aria-label="Resolve">${icon('check',16)}</button><button data-a="rd" title="${c.unread?'Mark read':'Mark unread'}" aria-label="Toggle read">${icon('eye',16)}</button><button data-a="go" title="Go to page" aria-label="Go to page">${icon('go',16)}</button><button data-a="ig" title="Ignore: clear from inbox" aria-label="Ignore">${icon('x',16)}</button></div></div></div>`};
   /* several changes in one moment (a reply, a status, a read mark) redraw the inbox once */
   let lq=0;const listSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;list()}))};
   function list(){
@@ -76,7 +83,7 @@ async function mount(el){
     const mo=q('.hmore');mo&&(mo.onclick=async e=>{e.target.disabled=true;try{await load(true);list()}catch(er){toast(er.message,1);e.target.disabled=false}});
     q('.hlist').querySelectorAll('.hrow').forEach(r=>{const c=rows.find(x=>x.id===r.dataset.c);c.flash=false;swipe(r,c);
       r.onclick=e=>{if(r._m){r._m=false;return}const b=e.target.closest('[data-a]');if(!b)return pick(c.id);e.stopPropagation();
-        if(b.dataset.a==='res')resolve(c);else if(b.dataset.a==='rd')setRead(c,c.unread).then(list);else Review.open(c.page_id,{cid:c.id})}})}
+        if(b.dataset.a==='res')resolve(c);else if(b.dataset.a==='rd')setRead(c,c.unread).then(list);else if(b.dataset.a==='ig')ignore(c);else Review.open(c.page_id,{cid:c.id})}})}
   function swipe(r,c){let x0=null,dx=0;const inn=r.querySelector('.hr-in');
     r.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;x0=e.clientX;dx=0;r._m=false});
     r.addEventListener('pointermove',e=>{if(x0===null)return;dx=e.clientX-x0;if(Math.abs(dx)<12)return;r._m=true;inn.style.transition='none';inn.style.transform=`translateX(${Math.max(-110,Math.min(110,dx))}px)`;r.dataset.sw=dx>45?'r':dx<-45?'l':''});
@@ -86,13 +93,15 @@ async function mount(el){
   async function detail(host,c){
     const ctx={pageId:c.page_id,team:()=>team,col,nm,who:id=>ppl[id],loc:(c.loc??={}),changed:()=>listSoon()};
     host.hidden=false;host.classList.remove('in');void host.offsetWidth;host.classList.add('in');
-    host.innerHTML=`<div class="list"><div class="row"><span class="nb" style="--c:${esc(col(c.author_id))}">${c.number}</span><b>Page ${c.pageNo??'?'}</b><span class="muted small">${esc(c.project)}${c.rev>1?' · v'+c.rev:''} · by ${esc(nm(c.author_id))}</span><span class="sp"></span><button class="btn" data-en>Enlarge</button><button class="btn primary" data-gp>Go to page</button></div><div class="nt hnote" dir="auto"></div><div class="fl"></div><div class="thr" style="border:0;margin:0;padding:0"></div></div>`;
+    host.innerHTML=`<div class="list"><div class="row"><span class="nb" style="--c:${esc(col(c.author_id))}">${c.number}</span><b>Page ${c.pageNo??'?'}</b><span class="muted small">${esc(c.project)}${c.rev>1?' · v'+c.rev:''} · by ${esc(nm(c.author_id))}</span><span class="sp"></span><button class="btn" data-rd>${c.unread?'Mark read':'Mark unread'}</button><button class="btn" data-ig>Ignore</button><button class="btn" data-en>Enlarge</button><button class="btn primary" data-gp>Go to page</button></div><div class="nt hnote" dir="auto"></div><div class="fl"></div><div class="thr" style="border:0;margin:0;padding:0"></div></div>`;
     const nt=host.querySelector('.hnote');nt.textContent=c.body_text||'(empty note)';
     if(!c.body){const{data}=await sb.from('callouts').select('body,body_text').eq('id',c.id).single();if(data){c.body=data.body||{};c.body_text=data.body_text||c.body_text}}
     if(sel!==c.id||!host.isConnected)return;
     nt.textContent=c.body_text||'(empty note)';nt.classList.toggle('edited',!!c.admin_edited_at);Thread.chips(host.querySelector('.fl'),c.body?.files,ctx.loc);
     Thread.mount(host.querySelector('.thr'),c,ctx);
     host.querySelector('[data-gp]').onclick=()=>Review.open(c.page_id,{cid:c.id});
+    const rdb=host.querySelector('[data-rd]');rdb.onclick=async()=>{await setRead(c,c.unread);rdb.textContent=c.unread?'Mark read':'Mark unread';list()};
+    host.querySelector('[data-ig]').onclick=()=>ignore(c);
     host.querySelector('[data-en]').onclick=()=>Bubble.show({key:'hub'+c.id,color:col(c.author_id),number:c.number,title:nm(c.author_id),sub:'Page '+(c.pageNo??''),
       build:box=>{box.innerHTML='<div class="nt" dir="auto"></div><div class="fl nf"></div><div class="thr big" style="border:0;margin:0;padding:0"></div>';box.querySelector('.nt').textContent=c.body_text||'(empty note)';Thread.chips(box.querySelector('.nf'),c.body?.files,ctx.loc);Thread.mount(box.querySelector('.thr'),c,ctx)}});
   }

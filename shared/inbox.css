@@ -150,3 +150,10 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
 .ufr{display:flex;align-items:center;gap:.6rem;padding:.3rem .5rem;border-radius:10px;background:var(--gl)}.ufr .un{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ufr input{width:5rem;padding:.25rem .4rem;display:inline-block}.ufr.exists,.ufr.dup{opacity:.55}.ufr.done{background:color-mix(in srgb,var(--ok) 16%,transparent)}.ufr.fail{background:color-mix(in srgb,var(--bad) 16%,transparent)}.ufr.work{background:color-mix(in srgb,var(--acc) 12%,transparent)}
 .prow select{width:auto;min-width:11rem}
+
+/* notification rows: read / unread and Ignore buttons */
+.ni .nacts{position:absolute;right:.5rem;bottom:.4rem;display:flex;gap:.25rem;opacity:0;transform:translateY(4px);transition:opacity .18s,transform .18s}
+.ni:hover .nacts,.ni:focus-within .nacts{opacity:1;transform:none}
+.ni .nacts button{width:1.7rem;height:1.7rem;border-radius:9px;border:1px solid var(--bd);background:var(--gl2);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.ni .nacts button:hover{background:var(--acc);color:#fff}
+@media (hover:none){.ni .nacts{opacity:1;transform:none;position:static;margin-inline-start:.2rem;align-self:center;flex:none}}
