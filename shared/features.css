@@ -171,3 +171,14 @@ select option{background:Canvas;color:CanvasText}
 .card2 .ch .rtk svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:3}
 .card2:has(.ch .rtk:not([hidden])){border:2.5px solid #22c55e}
 .card2.done:not(.dimc){opacity:1;filter:none}
+/* chat balloons; --c is the member's assigned colour */
+.msgs{display:flex;flex-direction:column;gap:.5rem;padding:.2rem .55rem}
+.msgs>.msg:not(.gone){--fill:color-mix(in srgb,var(--c) 10%,var(--bg));position:relative;align-self:flex-start;max-width:88%;min-width:9rem;margin:0;padding:.4rem .7rem .5rem;border:2px solid var(--c);border-radius:16px;border-start-start-radius:0;background:var(--fill);color:var(--ink)}
+.msgs>.msg:not(.gone)::before{content:'';position:absolute;top:-2px;inset-inline-start:-9px;width:9px;height:12px;background:var(--c);clip-path:polygon(0 0,100% 0,100% 100%)}
+[dir=rtl] .msgs>.msg:not(.gone)::before{transform:scaleX(-1)}
+.msgs>.msg.mine:not(.gone){--fill:color-mix(in srgb,var(--c) 22%,var(--bg));align-self:flex-end;border-start-start-radius:16px;border-start-end-radius:0}
+.msgs>.msg.mine:not(.gone)::before{inset-inline-start:auto;inset-inline-end:-9px;transform:scaleX(-1)}
+[dir=rtl] .msgs>.msg.mine:not(.gone)::before{transform:none}
+.msgs>.msg .mh b{color:color-mix(in srgb,var(--c) 65%,var(--ink));font-size:.82rem}
+.msgs>.msg.gone{align-self:center;margin:0}
+.msgs>.rsv{align-self:center}
