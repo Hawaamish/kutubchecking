@@ -31,29 +31,37 @@ function show(t,nopush){
 /* ----- badge: one small request for all three counts ----- */
 async function badge(){
   let c;try{c=await rpc('admin_counts')}catch{return}
-  const n=(c.edits||0)+(c.passwords||0)+(c.submitted||0);App.tabBadge($('#tabs [data-t=inbox]'),n);App.notify.setExtra((c.edits||0)+(c.passwords||0));
+  const n=(c.edits||0)+(c.passwords||0)+(c.submitted||0)+(c.feedback||0);App.tabBadge($('#tabs [data-t=inbox]'),n);App.notify.setExtra((c.edits||0)+(c.passwords||0));  /* feedback already counts in the bell */
 }
 /* ----- Inbox ----- */
 async function inbox(el){
-  const[er,pr,sub]=await Promise.all([
+  const[er,pr,sub,fb]=await Promise.all([
     sb.from('edit_requests').select('id,message,created_at,page_id,pages(page_number,batches(name)),who:profiles!researcher_id(full_name,email,color)').eq('status','pending').order('created_at',{ascending:false}),
     sb.from('password_requests').select('id,email,created_at,profile_id,who:profiles!profile_id(full_name,color)').eq('status','pending').order('created_at',{ascending:false}),
-    sb.from('notifications').select('id,title,payload,created_at,read_at').eq('user_id',App.me.id).eq('kind','page_submitted').order('created_at',{ascending:false}).limit(25)]);
+    sb.from('notifications').select('id,title,payload,created_at,read_at').eq('user_id',App.me.id).eq('kind','page_submitted').order('created_at',{ascending:false}).limit(25),
+    sb.from('feedback').select('id,category,message,created_at,resolved_at,who:profiles!researcher_id(full_name,email,color)').order('resolved_at',{ascending:false,nullsFirst:true}).order('created_at',{ascending:false}).limit(30)]);
   const E=er.data||[],P=pr.data||[],U=sub.data||[],need=E.length+P.length,unr=U.filter(n=>!n.read_at).length;
+  const F=fb.data||[],open=F.filter(f=>!f.resolved_at).length,all=need+unr+open;
   const nm=w=>esc(w?.full_name||w?.email||'Someone');
   const row=(who,title,meta,body,acts,unread,id)=>`<div class="ixr ${unread?'unread':''}" ${id?`data-n="${id}"`:''}><i class="av" style="background:${esc(who?.color||'#888')}">${esc(initials(who?.full_name||who?.email||'?'))}</i><div class="ixb"><div class="ixt"><b>${title}</b><span class="muted small">${meta}</span></div>${body?`<div class="quote" dir="auto">${esc(body)}</div>`:''}<div class="row ixa">${acts}</div></div>${unread?'<i class="ud" title="Unread"></i>':''}</div>`;
-  el.innerHTML=`<div class="hban ${need||unr?'has':''}">${need||unr?`<span class="hbi">${icon('inbox',22)}</span><div class="hbt"><div><b class="hbn">${need+unr}</b> need${need+unr===1?'s':''} your attention</div><div class="small">${need} to decide · ${unr} new submission${unr===1?'':'s'}</div></div>`:`<span class="hbi ok">${icon('check',22)}</span><div class="hbt"><div><b>All caught up</b></div><div class="small">Nothing needs you right now</div></div>`}<span class="sp"></span>${unr?'<button class="btn" id="mr">Mark submissions read</button>':''}</div>
+  el.innerHTML=`<div class="hban ${all?'has':''}">${all?`<span class="hbi">${icon('inbox',22)}</span><div class="hbt"><div><b class="hbn">${all}</b> need${all===1?'s':''} your attention</div><div class="small">${need} to decide · ${open} feedback · ${unr} new submission${unr===1?'':'s'}</div></div>`:`<span class="hbi ok">${icon('check',22)}</span><div class="hbt"><div><b>All caught up</b></div><div class="small">Nothing needs you right now</div></div>`}<span class="sp"></span>${unr?'<button class="btn" id="mr">Mark submissions read</button>':''}</div>
   <div class="sec">Needs your action · ${need}</div><div class="ixl">
   ${E.map(r=>row(r.who,`${nm(r.who)} asks to edit Page ${r.pages?.page_number??'?'}`,`${esc(r.pages?.batches?.name||'')} · ${ago(r.created_at)}`,r.message,
     `<button class="btn primary" data-ok="${r.id}">Approve</button><button class="btn bad" data-no="${r.id}">Decline</button><button class="btn" data-v="${r.page_id}">View page</button>`,1)).join('')}
   ${P.map(r=>row(r.who,`${nm(r.who)} asks for a password`,`${esc(r.email)} · ${ago(r.created_at)}`,'',`<button class="btn primary" data-pw="${r.profile_id}">Send new password</button>`,1)).join('')}
   ${need?'':'<div class="glass card empty">You are all caught up.</div>'}</div>
+  <div class="sec">Researcher feedback · ${open}</div><div class="ixl fbk">
+  ${F.map(f=>row(f.who,`${nm(f.who)} sent ${f.category==='other'?'feedback':'a '+esc(f.category)}`,`${ago(f.created_at)}${f.resolved_at?' · done':''}`,f.message,
+    `<button class="btn" data-fb="${f.id}" data-done="${f.resolved_at?0:1}">${f.resolved_at?'Reopen':'Mark done'}</button>`,!f.resolved_at)).join('')||`<div class="glass card empty">${fb.error?'Feedback could not be loaded. Run supabase/feedback.sql once.':'No feedback yet.'}</div>`}</div>
   <div class="sec">Recently submitted</div><div class="ixl">
   ${U.map(n=>row({color:'#2A9D8F',full_name:'✓'},esc(n.title),ago(n.created_at),'',n.payload?.page_id?`<button class="btn" data-v="${n.payload.page_id}">View page</button>`:'',!n.read_at,n.id)).join('')||'<div class="glass card empty">No submissions yet.</div>'}</div>`;
   const done=async f=>{try{await f();await badge();inbox(el)}catch(e){fail(e)}};
   el.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>done(async()=>{await rpc('decide_edit_request',{p_id:b.dataset.ok,p_approve:true,p_note:null});toast('Page reopened for the researcher')}));
   el.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>done(async()=>{await rpc('decide_edit_request',{p_id:b.dataset.no,p_approve:false,p_note:null});toast('Request declined')}));
   el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>done(async()=>creds(await App.fn({action:'reset_password',user_id:b.dataset.pw}),'New password ready')));
+  el.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>done(async()=>{const d=b.dataset.done==='1',now=new Date().toISOString();
+    const{error}=await sb.from('feedback').update({resolved_at:d?now:null}).eq('id',b.dataset.fb);if(error)throw error;
+    if(d)await sb.from('notifications').update({read_at:now}).eq('user_id',App.me.id).is('read_at',null).filter('payload->>feedback_id','eq',b.dataset.fb)}));
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const r=b.closest('[data-n]');
     if(r&&r.classList.contains('unread')){r.classList.remove('unread');r.querySelector('.ud')?.remove();sb.from('notifications').update({read_at:new Date().toISOString()}).eq('id',r.dataset.n).then(()=>badge())}Review.open(b.dataset.v)});
   const mr=$('#mr',el);mr&&(mr.onclick=()=>done(async()=>{const{error}=await sb.from('notifications').update({read_at:new Date().toISOString()}).eq('user_id',App.me.id).eq('kind','page_submitted').is('read_at',null);if(error)throw error}));

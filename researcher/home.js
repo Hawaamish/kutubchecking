@@ -15,12 +15,28 @@ async function load(me){
     .sort((a,b)=>a.pages.batches.name.localeCompare(b.pages.batches.name)||a.pages.page_number-b.pages.page_number);
   return{rows,prev}}
 const pending=r=>r.status!=='submitted'&&!r.locked;
+/* floating feedback button: the message goes to the admin inbox. The draft is kept if the box is closed before sending. */
+let draft={kind:'suggestion',text:''};
+const FBI='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5"/></svg>';
+function feedback(){
+  const m=App.modal(`<form class="list"><h2>Send feedback to admin</h2>
+    <label class="small muted">About<select id="fk">${[['suggestion','Suggestion'],['problem','Problem'],['question','Question'],['other','Other']].map(([k,l])=>`<option value="${k}" ${k===draft.kind?'selected':''}>${l}</option>`).join('')}</select></label>
+    <textarea id="ft" rows="5" maxlength="2000" required placeholder="Write your feedback here" aria-label="Your feedback"></textarea>
+    <div class="row"><button class="btn primary sp" id="fs">Send feedback</button><button type="button" class="btn" id="fx">Cancel</button></div></form>`,'fbm');
+  const k=m.querySelector('#fk'),t=m.querySelector('#ft');t.value=draft.text;App.bidi(t);
+  k.onchange=()=>draft.kind=k.value;t.oninput=()=>draft.text=t.value;m.querySelector('#fx').onclick=()=>m.close();
+  m.querySelector('form').onsubmit=async e=>{e.preventDefault();const message=t.value.trim();if(!message)return toast('Write your feedback first',1);
+    const b=m.querySelector('#fs');b.disabled=true;
+    const{error}=await sb.from('feedback').insert({category:k.value,message});
+    if(error){b.disabled=false;return toast('Feedback not sent: '+error.message,1)}
+    draft={kind:'suggestion',text:''};m.close();toast('Feedback sent to your admin')}}
+function fab(v){const b=document.createElement('button');b.type='button';b.className='fab';b.title='Send feedback';b.setAttribute('aria-label','Send feedback');b.innerHTML=FBI;b.onclick=feedback;v.append(b)}
 async function home(me,v,again){
   if(!again){document.removeEventListener('rs-notify',hf);hf=e=>{if(!v.isConnected)return document.removeEventListener('rs-notify',hf);if(/^(edit_|pages_|remind|due)/.test(e.detail.kind)&&!document.querySelector('.vw'))home(me,v,1)};document.addEventListener('rs-notify',hf)}
   clearInterval(tmr);
   v.innerHTML='<div class="empty">Loading your pages…</div>';
   let rows,prev;try{({rows,prev}=await load(me))}catch(e){return toast(e.message,1)}
-  if(!rows.length&&!prev.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet. Your admin will assign some.</div>';return}
+  if(!rows.length&&!prev.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet. Your admin will assign some.</div>';fab(v);return}
   const by={};rows.forEach(r=>(by[r.pages.batches.name]??=[]).push(r));
   const total=rows.length,done=rows.filter(r=>r.status==='submitted').length,todo=rows.filter(pending),notStarted=todo.filter(r=>r.status==='assigned').length;
   const dueMap=new Map();rows.forEach(r=>{if(!r.due_date)return;const k=r.due_date.slice(0,10),d=dueMap.get(k)||{date:k,total:0,open:0};d.total++;if(pending(r))d.open++;dueMap.set(k,d)});
@@ -34,6 +50,7 @@ async function home(me,v,again){
     <div id="duebn"></div><div id="dayl"></div>
     ${Object.entries(by).map(([b,L])=>`<h2>${esc(b)}</h2><div class="pg" style="margin-bottom:1.5rem">${L.map(card).join('')}</div>`).join('')}
     ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}`;
+  fab(v);
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
   v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));

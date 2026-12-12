@@ -9,6 +9,21 @@ async function load(path){
     if(!r){const f=await fetch(await sign(300));if(!f.ok)throw 0;f.clone().blob().then(b=>sb.rpc('log_egress',{p_bytes:b.size}).then(()=>{}));await c.put(k,f.clone());r=f}
     return URL.createObjectURL(await r.blob())}catch{return sign(3600)}
 }
+/* shortcut list: [icon, button, what it does, key] */
+const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write or draw on the page','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
+  ['undo','Undo','Take back the last change','Ctrl+Z'],['redo','Redo','Put it back','Ctrl+Y'],['snap','Snap','Hold the pen still at the end of a stroke to make a neat shape',''],
+  ['auto','Auto-note','Open a note as soon as a shape is made',''],['focus','Focus','Dim everything except the lines you are reading','F'],['clean','Clean','Hide your marks and notes to see the plain page','C'],
+  ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],
+  ['lock','Lock zoom','Keep the same zoom on every page',''],['check','Submit','Send the page when you have finished',''],['down','Hide','Hide the toolbar. Tap Tools to bring it back','']];
+const MORE=[['Move while using the pen','Space + drag'],['Previous / next page','[ and ]'],['Previous / next page','Alt + ← →'],['Zoom with the mouse','Ctrl + scroll'],
+  ['Zoom to a mark and its note','Double-click'],['Paste a picture into a note','Ctrl+V'],['Unselect a note, close this list','Esc'],['Open or close this list','?']];
+const KBI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M17 14h.01M7 14h.01M10 14h4"/></svg>';
+const kbd=k=>k?`<kbd>${k}</kbd>`:'';
+const keysHtml=()=>`<div class="ksh"><b>Buttons and shortcuts</b><button class="ib" data-kx aria-label="Close">${icon('x',16)}</button></div>
+  ${KEYS.map(([i,n,d,k])=>`<div class="ksr">${icon(i,18)}<div><b>${n}</b><small>${d}</small></div>${kbd(k)}</div>`).join('')}
+  <h3>More shortcuts</h3>${MORE.map(([d,k])=>`<div class="ksr more"><div>${d}</div>${kbd(k)}</div>`).join('')}
+  <p class="muted small">Keys do not work while you are typing in a note. On a Mac, use ⌘ instead of Ctrl.</p>
+  <button class="btn primary" data-kx>Got it</button>`;
 async function openPage(row,back,nav,swap){
   const pg=row.pages,me=App.me,col=me.color||'#6D28D9';
   const V={s:1,tx:0,ty:0,tool:'pen',snap:true,auto:false,ink:[],marks:[],co:[],W:1400,H:1900,locked:row.status==='submitted'||!!row.locked||!!row.history,loc:{}};
@@ -22,7 +37,8 @@ async function openPage(row,back,nav,swap){
   <div class="grp">${btn('sn','snap','Snap','','on')}${btn('au','auto','Auto-note')}</div><i></i>
   <div class="grp">${btn('fc','focus','Focus')}${btn('cl','clean','Clean')}${btn('th','theme','Night')}</div><i></i>
   <div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i>
-  <div class="grp">${btn('sb','check','Submit','','sbm')}${btn('hd','down','Hide')}</div></div>
+  <div class="grp">${btn('sb','check','Submit','','sbm')}<button class="ib2" id="ks" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" aria-expanded="false">${KBI}<small>Shortcuts</small></button>${btn('hd','down','Hide')}</div></div>
+  <aside class="rp ksp glass" id="kp" aria-label="Buttons and shortcuts" hidden></aside>
   <button class="ib2 tbt glass" id="tt" hidden title="Show tools" aria-label="Show tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="${'M4 7h16M4 12h16M4 17h16'}"/></svg><small>Tools</small></button>`;
   if(swap){el.style.cssText='visibility:hidden;animation:none'}
   document.body.append(el);
@@ -205,12 +221,17 @@ async function openPage(row,back,nav,swap){
     else if(x.m==='pen')finishPen(x)};
   /* Space bar: hold it and drag to move around the page, even with the pen on (also while a stroke is in progress) */
   const isSp=e=>e.code==='Space'||e.key===' ';
+  /* shortcut list: opens by itself the first time, afterwards from the Shortcuts button or the ? key */
+  const showKeys=on=>{const p=$('#kp');if(on&&!p.firstChild){p.innerHTML=keysHtml();p.querySelectorAll('[data-kx]').forEach(b=>b.onclick=()=>showKeys(false))}
+    p.hidden=!on;$('#ks').classList.toggle('on',on);$('#ks').setAttribute('aria-expanded',on)};
+  $('#ks').onclick=()=>showKeys($('#kp').hidden);
   const spaceOn=()=>{if(space)return;space=true;el.classList.add('spc');
     if(g&&g.m==='pen'){const x=g,last=[...ptrs.values()][0]||[0,0];g=null;clearTimeout(x.h);$('#lv').innerHTML='';finishPen(x);g={m:'pan',x:last[0],y:last[1],tx:V.tx,ty:V.ty,moved:9}}};
   const spaceOff=()=>{space=false;el.classList.remove('spc')};
   const kd=e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||e.target.isContentEditable||document.querySelector('.mdl'))return;
     if(isSp(e)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();spaceOn();return}
-    const k=e.key.toLowerCase();if(k==='escape'){select(null);return}
+    const k=e.key.toLowerCase();if(k==='escape'){$('#kp').hidden?select(null):showKeys(false);return}
+    if(e.key==='?'){showKeys($('#kp').hidden);return}
     if(e.key==='['||(e.altKey&&e.key==='ArrowLeft')){$('#pv').click();return}if(e.key===']'||(e.altKey&&e.key==='ArrowRight')){$('#nx').click();return}
     if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}if(e.ctrlKey||e.metaKey)return;
     if(k==='p')tool('pen');else if(k==='v')tool('hand');else if(k==='e')tool('er');else if(k==='0')fit();else if(k==='f')$('#fc').click();else if(k==='c')$('#cl').click();else if(k==='t')$('#th').click();else if(k==='+'||k==='=')zoomAt(1.25,...ctr());else if(k==='-')zoomAt(.8,...ctr())};
@@ -268,6 +289,8 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   let z=0;try{z=+localStorage.getItem('rs.zoom')}catch{}
   if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();$('#zl').classList.add('on')}
   reveal();
+  const seen='rs.keys.seen.'+me.id;let first=true;try{first=!localStorage.getItem(seen)}catch{}
+  if(first&&el.isConnected){showKeys(true);try{localStorage.setItem(seen,'1')}catch{}}
   const nx=nav&&nav[idx+1];if(nx&&!navigator.connection?.saveData)setTimeout(()=>imgUrl(nx.pages.normal_path),800);
   /* a thread resolved (or reopened) by a reviewer shows up here without reopening the page */
   rt=sb.channel('rco-'+pg.id+'-'+Date.now()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'callouts',filter:'page_id=eq.'+pg.id},p=>{const c=V.co.find(x=>x.id===p.new?.id);
