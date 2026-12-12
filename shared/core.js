@@ -48,6 +48,10 @@ App.fn=async body=>{body={app_url:/^https?:/.test(location.protocol)?location.or
   if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch{}throw new Error(msg)}
   if(data?.error)throw new Error(data.error);return data};
 
+async function signOut(){try{await App.beforeReload()}catch{}
+  try{await Promise.race([sb.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,2500))])}catch{}
+  try{Object.keys(localStorage).filter(k=>/^sb-.*-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch{}
+  location.replace(location.pathname)}
 function authView(){
   document.body.classList.add('landing');document.body.classList.remove('zen','night');
   app().innerHTML=Landing.html(App.cfg.title);Landing.mount($('#ld'));
@@ -71,7 +75,7 @@ function pwModal(title,forced){
 function msgView(me,title,text){
   document.body.classList.remove('landing');
   app().innerHTML=`<main class="center"><div class="glass card auth"><h1>${esc(title)}</h1><p class="muted">${esc(text)}</p><p class="small muted">${esc(me.email||'')}</p><button class="btn" id="so">Sign out</button></div></main>`;
-  $('#so').onclick=()=>sb.auth.signOut();
+  $('#so').onclick=signOut;
 }
 function watchSelf(me){chan&&sb.removeChannel(chan);
   chan=sb.channel('self-'+me.id).on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles',filter:'id=eq.'+me.id},()=>route()).subscribe()}
@@ -80,7 +84,7 @@ function shell(me){
   app().innerHTML=`<header class="bar glass"><b class="brand">${esc(App.cfg.title)}</b><span class="sp"></span>
   <span class="who"><i class="dot" style="background:${esc(me.color||'#888')}"></i> <span class="wn">${esc(me.full_name||me.email)}</span> <span class="chip">${esc(me.role)}</span></span>
   <span id="bell"></span><button class="btn" id="so">Sign out</button></header><main class="wrap wide" id="view"></main>`;
-  $('#so').onclick=()=>sb.auth.signOut();App.notify.mount($('#bell'));
+  $('#so').onclick=signOut;App.notify.mount($('#bell'));
 }
 async function watchVersion(me){
   if(verUid===me.id&&verChan)return;verUid=me.id;

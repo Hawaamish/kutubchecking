@@ -41,7 +41,10 @@ async function open(id,opts={}){
   <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
   <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
+  if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
   document.body.append(el);
+  let swap=opts.swap,going=false;const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
+  if(swap)setTimeout(reveal,8000);
   const g=s=>el.querySelector(s),stg=g('#stg'),wd=g('#wd'),pi=g('#pi'),ptr=new Map(),cds=new Map();
   const V={s:1,tx:0,ty:0,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
   let pinch=null,drag=null,pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
@@ -55,7 +58,7 @@ async function open(id,opts={}){
   document.addEventListener('rs-notify',onTag);
   const ov=App.overlay(el,()=>{rt&&sb.removeChannel(rt);removeEventListener('resize',onRs);document.removeEventListener('keydown',kd);document.removeEventListener('rs-notify',onTag);document.querySelectorAll('.bub [data-x]').forEach(b=>b.click())},{replace:opts.replace});g('#bk').onclick=()=>ov.close();
   /* next / previous page without leaving the viewer */
-  const go=pid=>{if(!pid||pid===pageId)return;open(pid,{replace:true});ov.swap()};
+  const go=pid=>{if(!pid||pid===pageId||going)return;going=true;open(pid,{replace:true,swap:ov.swap}).catch(e=>{going=false;toast(e.message,1)})};
   const step=d=>{const i=nav.findIndex(p=>p.id===pageId),n=nav[i+d];n&&go(n.id)};
   g('#pv').onclick=()=>step(-1);g('#nx').onclick=()=>step(1);
   const[pgR,ik,mk,co,as0,tm,rv,tg]=await Promise.all([sb.from('pages').select('id,batch_id,page_number,normal_path,zoom_path').eq('id',id).single(),sb.from('ink_layers').select('author_id,data').eq('page_id',id),
@@ -65,7 +68,7 @@ async function open(id,opts={}){
     sb.from('notifications').select('payload').eq('user_id',App.me.id).in('kind',['mention','tag']).is('read_at',null).filter('payload->>page_id','eq',id)]);
   /* before the database update 2 the due date and lock columns do not exist */
   const as=as0.error?await sb.from('researcher_assignments').select('researcher_id,status').eq('page_id',id):as0;
-  if(pgR.error){ov.close();return toast(pgR.error.message,1)}
+  if(pgR.error){reveal();ov.close();return toast(pgR.error.message,1)}
   pg=pgR.data;
   g('#tt').textContent='Page '+pg.page_number;V.ink=ik.data||[];V.mk=mk.data||[];V.co=co.data||[];as.data?.forEach(a=>{V.st[a.researcher_id]=a.locked&&a.status!=='submitted'?'locked':a.status;V.due[a.researcher_id]=a.due_date?{d:String(a.due_date).slice(0,10),pend:a.status!=='submitted'&&!a.locked}:null});V.team=tm.data||[];
   (tg.data||[]).forEach(n=>n.payload?.callout_id&&V.tags.add(n.payload.callout_id));
@@ -80,6 +83,7 @@ async function open(id,opts={}){
   if(need.length)((await sb.from('profiles').select('id,full_name,email,color,role').in('id',need)).data||[]).forEach(p=>V.who[p.id]=p);
   ids.forEach(a=>V.on[a]=true);
   const u=await R.imgUrl(pg.normal_path);pi.src=u;await pi.decode().catch(()=>{});
+  requestAnimationFrame(reveal);
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;g('#sv').setAttribute('width',V.W+2*MG);g('#sv').setAttribute('height',V.H+MT+MB);
   const col=a=>V.who[a]?.color||'#888',nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';

@@ -176,11 +176,12 @@ async function uploadPanel(p){
 async function assignPanel(p){
   const r=await sb.from('pages').select('page_number').eq('batch_id',S.batch||'00000000-0000-0000-0000-000000000000').order('page_number',{ascending:false}).limit(1),mx=r.data?.[0]?.page_number||1;
   const act=S.people.filter(x=>x.active&&x.role!=='admin'),Rs=act.filter(x=>x.role==='researcher'),Vs=act.filter(x=>x.role==='reviewer'),sel=new Set();
-  p.innerHTML=`<div class="grid2"><label class="small muted">From page<input id="f" type="number" min="1" value="1"></label><label class="small muted">To page<input id="t" type="number" min="1" value="${mx}"></label></div>
-  <div class="sec" style="margin:.4rem 0">Researchers · tap cards to choose</div><div id="cr"></div><div class="sec" style="margin:.4rem 0">Reviewers · tap cards to choose</div><div id="cv"></div>
-  <label class="small muted" id="duw">Due date for the researchers (optional)<input id="du" type="date"></label>
-  <div class="row"><button class="btn primary" id="go">Assign pages</button><span class="muted small sp" id="as">Nobody chosen yet.</span></div>`;
+  p.classList.add('asg');p.innerHTML=`<div class="sec">1. Pages</div><div class="grid2"><label class="small muted">From page<input id="f" type="number" min="1" value="1"></label><label class="small muted">To page<input id="t" type="number" min="1" value="${mx}"></label></div>
+  <div class="sec">2. Researchers · tap cards to choose</div><div id="cr"></div><div class="sec">3. Reviewers · tap cards to choose</div><div id="cv"></div>
+  <label class="small muted" id="duw">Due date for the researchers (optional)<input id="du" type="date"></label><div class="qk">${[[3,'In 3 days'],[7,'In 1 week'],[14,'In 2 weeks']].map(([n,l])=>`<button type="button" class="btn" data-due="${n}">${l}</button>`).join('')}</div>
+  <div class="row asbar glass"><button class="btn primary" id="go">Assign pages</button><span class="muted small sp" id="as">Nobody chosen yet.</span></div>`;
   const sum=()=>{const nr=Rs.filter(x=>sel.has(x.id)).length,nv=Vs.filter(x=>sel.has(x.id)).length;$('#as').textContent=nr+nv?`${nr} researcher${nr===1?'':'s'}, ${nv} reviewer${nv===1?'':'s'} chosen`:'Nobody chosen yet.';$('#duw').hidden=!nr};
+  p.querySelectorAll('[data-due]').forEach(b=>b.onclick=()=>{$('#du').value=Due.ymd(new Date(Date.now()+b.dataset.due*864e5))});
   const st=await Team.stats(),o={multi:true,sel,onPick:sum};
   Team.grid($('#cr'),Rs,st,o);Team.grid($('#cv'),Vs,st,o);sum();
   $('#go').onclick=async e=>{const rid=Rs.filter(x=>sel.has(x.id)).map(x=>x.id),vid=Vs.filter(x=>sel.has(x.id)).map(x=>x.id),f=+$('#f').value,t=+$('#t').value;
@@ -195,6 +196,7 @@ async function assignPanel(p){
 
 /* ----- Tools ----- */
 function tools(el){
+  setTimeout(()=>Usage.mount(el.firstElementChild),0);
   el.innerHTML=`<div class="list">
   <div class="glass card list"><h2>Email for passwords</h2><p class="muted small">New and reset passwords are emailed from this address. Nothing else is emailed: tags and alerts stay inside the app.</p>
     <label class="small muted">Sender email<input id="mf" type="email" placeholder="name@yourdomain.com" autocomplete="off"></label><label class="small muted">Sender name (optional)<input id="mn" placeholder="Research Space" autocomplete="off"></label>

@@ -43,6 +43,11 @@ async function team(el,people){
   el.querySelector('#rm').onclick=()=>remindMany(Rs,st);
 }
 /* ---------- reminders ---------- */
+const QUICK=[['Gentle','A gentle reminder to continue your assigned pages when you can.'],['Due soon','Your pages are due soon. Please finish them and press Submit all.'],['Overdue','Your pages are past the due date. Please submit them today.']];
+function dress(m){const t=m.querySelector('#rmsg'),q=document.createElement('div');q.className='qk';
+  QUICK.forEach(([l,x])=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=l;b.onclick=()=>{t.value=x;t.dispatchEvent(new Event('input'))};q.append(b)});t.before(q);
+  const boxes=[...m.querySelectorAll('input[type=checkbox]')];if(boxes.length){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Select all / none';b.onclick=()=>{const on=!boxes.every(x=>x.checked);boxes.forEach(x=>x.checked=on)};q.append(b)}
+  m.firstElementChild.classList.add('rmd');App.bidi(t)}
 const DEFAULT_MSG='Please finish your assigned pages and press Submit all on your main page when you are done.';
 function remindMany(Rs,st){
   const open=Rs.filter(p=>{const s=st.get(p.id);return s&&s.pages>s.submitted}),list=open.length?open:Rs;
@@ -50,10 +55,10 @@ function remindMany(Rs,st){
     <div class="list" style="max-height:14rem;overflow:auto">${list.map(p=>{const s=st.get(p.id)||{};return`<label class="check"><input type="checkbox" value="${p.id}" checked><i class="dot" style="background:${esc(p.color||'#888')}"></i>${esc(p.full_name||p.email)}<span class="muted small">${s.pages?`${s.submitted}/${s.pages}`:''}</span></label>`}).join('')}</div>
     <textarea id="rmsg" rows="3" dir="auto" style="width:100%;border-radius:12px;border:1px solid var(--bd);background:var(--gl);color:inherit;padding:.6rem;font:inherit">${esc(DEFAULT_MSG)}</textarea>`,'Send reminder',async m=>{
     const ids=[...m.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);if(!ids.length)throw new Error('Choose at least one person');
-    const n=await rpc('send_reminder',{p_users:ids,p_message:m.querySelector('#rmsg').value});toast(`Reminder sent to ${n} ${n===1?'person':'people'}`)});App.bidi(m.querySelector('#rmsg'))}
+    const n=await rpc('send_reminder',{p_users:ids,p_message:m.querySelector('#rmsg').value});toast(`Reminder sent to ${n} ${n===1?'person':'people'}`)});dress(m)}
 function remindOne(p,note){
   const m=ask(`Remind ${p.full_name||p.email}`,`<p class="muted small">An alert with a sound appears inside their app.</p><textarea id="rmsg" rows="3" dir="auto" style="width:100%;border-radius:12px;border:1px solid var(--bd);background:var(--gl);color:inherit;padding:.6rem;font:inherit">${esc(note||DEFAULT_MSG)}</textarea>`,'Send reminder',async m=>{
-    await rpc('send_reminder',{p_users:[p.id],p_message:m.querySelector('#rmsg').value});toast('Reminder sent')});App.bidi(m.querySelector('#rmsg'))}
+    await rpc('send_reminder',{p_users:[p.id],p_message:m.querySelector('#rmsg').value});toast('Reminder sent')});dress(m)}
 
 /* ---------- one person ---------- */
 async function detail(host,p,refresh){
