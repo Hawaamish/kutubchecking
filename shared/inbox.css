@@ -14,7 +14,7 @@
 .bn.on{transform:scale(1)}.bn.pop{animation:badgePop .45s cubic-bezier(.3,1.6,.5,1)}
 .bellb.ring svg{animation:ring .9s ease}
 @keyframes ring{0%,100%{transform:rotate(0)}12%{transform:rotate(18deg)}27%{transform:rotate(-16deg)}42%{transform:rotate(12deg)}57%{transform:rotate(-9deg)}72%{transform:rotate(5deg)}}
-.npanel{position:fixed;top:3.8rem;right:.7rem;width:min(25rem,calc(100vw - 1.4rem));max-height:min(34rem,calc(100dvh - 5rem));display:flex;flex-direction:column;z-index:250;overflow:hidden;
+.npanel{position:fixed;top:3.8rem;right:.7rem;width:min(25rem,calc(100vw - 1.4rem));max-height:min(34rem,calc(100dvh - 5rem));display:flex;flex-direction:column;z-index:9500;overflow:hidden;
   background:color-mix(in srgb,var(--bg) 93%,var(--ink));opacity:0;transform:translateY(-10px) scale(.96);transform-origin:top right;pointer-events:none;transition:opacity .2s,transform .24s cubic-bezier(.2,.9,.3,1.1)}
 .npanel.in{opacity:1;transform:none;pointer-events:auto}
 .nh{display:flex;align-items:center;gap:.3rem;padding:.7rem .8rem .3rem}.nh .ib{border:1px solid var(--bd)}
@@ -32,7 +32,7 @@
 .nic.k-submitted{background:color-mix(in srgb,var(--ok) 30%,transparent);color:var(--ok)}.nic.k-edit{background:color-mix(in srgb,#f4a261 30%,transparent);color:#f4a261}
 .nempty{display:grid;justify-items:center;gap:.5rem;padding:2rem 1rem;color:var(--mut)}
 .nf{display:flex;align-items:center;gap:.6rem;padding:.5rem .8rem;border-top:1px solid var(--bd)}.nf .ib{display:inline-flex;gap:.35rem;align-items:center;border:1px solid var(--bd)}
-.ntf-stack{position:fixed;top:4.4rem;right:.8rem;z-index:300;display:grid;gap:.55rem;width:min(23rem,calc(100vw - 1.6rem));pointer-events:none}
+.ntf-stack{position:fixed;top:4.4rem;right:.8rem;z-index:9900;display:grid;gap:.55rem;width:min(23rem,calc(100vw - 1.6rem));pointer-events:none}
 .ntf{pointer-events:auto;position:relative;overflow:hidden;display:flex;gap:.65rem;align-items:flex-start;padding:.7rem 2rem .8rem .8rem;border-radius:14px;cursor:pointer;
   background:color-mix(in srgb,var(--bg) 92%,var(--ink));border:1px solid var(--bd);box-shadow:var(--sh);backdrop-filter:blur(14px);animation:ntfIn .5s cubic-bezier(.2,1.1,.3,1) both}
 .ntf:hover{transform:translateY(-1px)}
