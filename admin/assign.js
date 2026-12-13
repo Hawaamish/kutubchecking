@@ -70,12 +70,13 @@ async function researcher(host,p,refresh){
   let rows,hist=[];
   try{rows=await all(()=>sb.from('researcher_assignments').select('page_id,status,due_date,locked,pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'))}
   catch(e){if(!missing(e))throw e;rows=await all(()=>sb.from('researcher_assignments').select('page_id,status,pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'))}
-  try{hist=await all(()=>sb.from('researcher_assignment_history').select('page_id,prev_status,due_date,removed_at,pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'))}catch{}
+  let canHide=true;const HS=cols=>all(()=>sb.from('researcher_assignment_history').select(cols+',pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'));
+  try{hist=await HS('page_id,prev_status,due_date,removed_at,hidden')}catch{canHide=false;try{hist=await HS('page_id,prev_status,due_date,removed_at')}catch{}}
   rows=rows.filter(r=>r.pages);hist=hist.filter(r=>r.pages);
   const A=new Set(),H=new Set(),pend=r=>r.status!=='submitted'&&!r.locked;
   const chipA=r=>{const i=r.due_date&&Due.info(String(r.due_date).slice(0,10),pend(r));
     return`<button type="button" class="pchip ${r.status==='submitted'?'sub':''} ${r.locked&&r.status!=='submitted'?'lck':''} ${i&&i.cls==='over'?'ovd':''}" data-a="${r.pages.id}" title="Page ${r.pages.page_number} · ${r.locked&&r.status!=='submitted'?'Locked':LAB[r.status]||r.status}${i?' · '+i.label:''}">${r.pages.page_number}${r.locked&&r.status!=='submitted'?icon('lock',10):''}</button>`};
-  const chipH=r=>`<button type="button" class="pchip" data-h="${r.pages.id}" title="Page ${r.pages.page_number} · taken back ${new Date(r.removed_at).toLocaleDateString()}">${r.pages.page_number}</button>`;
+  const chipH=r=>`<button type="button" class="pchip ${r.hidden?'hid':''}" data-h="${r.pages.id}" title="Page ${r.pages.page_number} · taken back ${new Date(r.removed_at).toLocaleDateString()} · ${r.hidden?'hidden from them':'visible to them'}">${r.pages.page_number}${r.hidden?icon('clean',11):''}</button>`;
   const lockedN=rows.filter(r=>r.locked&&r.status!=='submitted').length,dueN=rows.filter(r=>r.due_date).length;
   host.innerHTML=`<div class="glass card list">${head(p,`<button class="btn" data-act="rem">${icon('send',15)} Remind</button>`)}
     <div class="rh-stats"><span><b>${rows.length}</b>assigned now</span><span><b>${rows.filter(r=>r.status==='submitted').length}</b>submitted</span><span><b>${lockedN}</b>locked</span><span><b>${hist.length}</b>taken back</span></div>
@@ -84,12 +85,13 @@ async function researcher(host,p,refresh){
       <div class="seltools"><button class="btn" data-act="rng">Select range</button><button class="btn" data-act="all">Select all</button><button class="btn" data-act="none">Clear</button></div></div>`:''}
     <div id="ca">${chipsFor(byBatch(rows),chipA)}</div>
     <div class="team-actions"><button class="btn bad" data-act="take" disabled>Take back</button><button class="btn" data-act="due" disabled>Set due date</button><button class="btn" data-act="open" disabled>${icon('unlock',14)} Open for editing</button><span class="muted small sel-count" id="sel">Click pages to select them.</span></div>
-    ${hist.length?`<div class="sec">Taken back earlier · ${hist.length}</div><p class="muted small" style="margin:0">${esc(p.full_name||p.email)} still sees these pages and their own notes, locked, under “Previous pages”. Give some or all back below.</p><div id="ch">${chipsFor(byBatch(hist),chipH)}</div>
-      <div class="team-actions history-actions"><button class="btn primary" data-act="rea" disabled>Give selected back</button><button class="btn" data-act="reaall">Give all ${hist.length} back</button></div>`:''}</div>`;
+    ${hist.length?`<div class="sec">Taken back earlier · ${hist.length}</div><p class="muted small" style="margin:0">Visible pages show under “Previous pages” for ${esc(p.full_name||p.email)}, locked. Pages with a crossed eye are hidden from them (${hist.filter(r=>r.hidden).length} now).</p><div class="row"><button type="button" class="ib" data-act="hall">Select all taken back</button></div><div id="ch">${chipsFor(byBatch(hist),chipH)}</div>
+      <div class="team-actions history-actions"><button class="btn primary" data-act="rea" disabled>Give selected back</button><button class="btn" data-act="reaall">Give all ${hist.length} back</button><button class="btn" data-act="hide" disabled>${icon('clean',14)} Hide from them</button><button class="btn" data-act="unhide" disabled>${icon('eye',14)} Show to them</button></div>`:''}</div>`;
   const q=s=>host.querySelector(s),upd=()=>{
     q('[data-act=take]').disabled=!A.size;q('[data-act=due]').disabled=!A.size;q('[data-act=open]').disabled=!A.size;
     q('#sel').textContent=A.size?`${A.size} page${A.size===1?'':'s'} selected`:'Click pages to select them.';
-    q('[data-act=take]').textContent=A.size?`Take back ${A.size}`:'Take back';const ra=q('[data-act=rea]');if(ra){ra.disabled=!H.size;ra.textContent=H.size?`Give ${H.size} back`:'Give selected back'}};
+    q('[data-act=take]').textContent=A.size?`Take back ${A.size}`:'Take back';const ra=q('[data-act=rea]');if(ra){ra.disabled=!H.size;ra.textContent=H.size?`Give ${H.size} back`:'Give selected back'}
+    const sel=hist.filter(r=>H.has(r.pages.id)),hb=q('[data-act=hide]'),ub=q('[data-act=unhide]');if(hb){hb.disabled=!sel.some(r=>!r.hidden);ub.disabled=!sel.some(r=>r.hidden)}};
   host.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const id=b.dataset.a;A.has(id)?A.delete(id):A.add(id);b.classList.toggle('on',A.has(id));upd()});
   host.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{const id=b.dataset.h;H.has(id)?H.delete(id):H.add(id);b.classList.toggle('on',H.has(id));upd()});
   const mark=f=>{A.clear();rows.forEach(r=>{if(f(r))A.add(r.pages.id)});host.querySelectorAll('[data-a]').forEach(b=>b.classList.toggle('on',A.has(b.dataset.a)));upd()};
@@ -97,8 +99,15 @@ async function researcher(host,p,refresh){
   act('all',()=>mark(()=>true));act('none',()=>mark(()=>false));
   act('rng',()=>{const f=+q('#sf').value||0,t=+q('#st').value||1e9;mark(r=>r.pages.page_number>=f&&r.pages.page_number<=t)});
   act('rem',()=>remindOne(p,rows.some(pend)?`You still have ${rows.filter(pend).length} page${rows.filter(pend).length===1?'':'s'} to finish. ${DEFAULT_MSG}`:DEFAULT_MSG));
-  act('take',()=>{const n=A.size;ask(`Take back ${n} page${n===1?'':'s'}?`,`<p class="muted small">They disappear from ${esc(p.full_name||p.email)}'s list. Their notes on them stay, visible to them but locked, under “Previous pages”. You can give the pages back later.</p><input id="nt" placeholder="Short message for them (optional)">`,'Take back',async m=>{
-    await rpc('take_back_pages',{p_researcher:p.id,p_pages:[...A],p_note:m.querySelector('#nt').value.trim()||null});toast(`${n} page${n===1?'':'s'} taken back`);refresh()})});
+  const NEED6='Hiding needs the database update: run supabase/update6.sql once in Supabase. Nothing was changed.';
+  act('take',()=>{const n=A.size,who=esc(p.full_name||p.email);ask(`Take back ${n} page${n===1?'':'s'}?`,`<p class="muted small">They leave ${who}'s list. Their notes are kept, and you can give the pages back later.</p>
+    <label class="check hidechk"><input type="checkbox" id="hd" ${canHide?'':'disabled'}><span><b>Also hide from ${who}</b><span class="muted small">${canHide?'The pages will not appear under “Previous pages”. You can show them again later.':'Run supabase/update6.sql to turn this on.'}</span></span></label><input id="nt" placeholder="Short message for them (optional)">`,'Take back',async m=>{
+    const hide=m.querySelector('#hd').checked,args={p_researcher:p.id,p_pages:[...A],p_note:m.querySelector('#nt').value.trim()||null};
+    try{await rpc(hide?'take_back_pages_hidden':'take_back_pages',args)}catch(e){if(hide&&missing(e))return toast(NEED6,1);throw e}
+    toast(`${n} page${n===1?'':'s'} taken back${hide?' and hidden':''}`);refresh()})});
+  const setHidden=async hidden=>{try{const n=await rpc('set_history_hidden',{p_researcher:p.id,p_pages:[...H],p_hidden:hidden});toast(`${n} page${n===1?'':'s'} ${hidden?'hidden':'shown again'}`);refresh()}catch(e){missing(e)?toast(NEED6,1):fail(e)}};
+  act('hide',()=>setHidden(true));act('unhide',()=>setHidden(false));
+  act('hall',()=>{hist.forEach(r=>H.add(r.pages.id));host.querySelectorAll('[data-h]').forEach(b=>b.classList.add('on'));upd()});
   act('due',()=>{ask(`Due date for ${A.size} page${A.size===1?'':'s'}`,`<p class="muted small">${esc(p.full_name||p.email)} sees it in the calendar and gets a reminder in the app when it is near. Leave it empty to remove the date.</p><input id="dd" type="date">`,'Save',async m=>{
     const v=m.querySelector('#dd').value||null;await rpc('set_due_date',{p_researcher:p.id,p_pages:[...A],p_due:v});toast(v?'Due date set':'Due date removed');refresh()})});
   act('open',async()=>{try{const n=await rpc('open_pages',{p_researcher:p.id,p_pages:[...A]});toast(`${n} page${n===1?'':'s'} opened for editing`);refresh()}catch(e){mist(e)}});

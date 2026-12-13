@@ -133,6 +133,7 @@ async function mount(el){
   function destroy(){clearTimeout(timer);ch&&sb.removeChannel(ch);ch=null;document.removeEventListener('keydown',key);removeEventListener('resize',fitH);if(cur&&cur.id===token)cur=null}
   cur={id:token,destroy};
   try{await load();sortRows()}catch(e){q('.hlist').innerHTML=`<div class="hempty"><b>Could not load threads</b><span class="small">${esc(e.message||e)}</span></div>`;return}
+  if(cur?.id!==token)return;/* the tab was left while loading */
   list();
   ch=sb.channel('hub-'+me.id+'-'+Date.now())
     .on('postgres_changes',{event:'*',schema:'public',table:'messages'},p=>queue(p.new?.callout_id||p.old?.callout_id))

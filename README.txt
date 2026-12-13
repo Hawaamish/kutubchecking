@@ -32,6 +32,9 @@ UPDATE LATER
   reminders, team statistics, and destructive actions protected by the admin code.
   Then, in the admin console, open Tools > "Push update" so everyone gets a safe refresh.
 
+*** HIDING TAKEN-BACK PAGES ***
+  Run supabase/update6.sql once (after update2.sql). If you ever re-run update2.sql, run update6.sql again after it.
+
 LOGIN
   One sign-in page for everyone. Admin invites people from  People > Invite person.
 

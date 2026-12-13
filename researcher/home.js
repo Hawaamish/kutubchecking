@@ -31,10 +31,20 @@ function feedback(){
     if(error){b.disabled=false;return toast('Feedback not sent: '+error.message,1)}
     draft={kind:'suggestion',text:''};m.close();toast('Feedback sent to your admin')}}
 function fab(v){const b=document.createElement('button');b.type='button';b.className='fab';b.title='Send feedback';b.setAttribute('aria-label','Send feedback');b.innerHTML=FBI;b.onclick=feedback;v.append(b)}
+/* small round-ended Submit button that floats at the bottom; the ring shows how much is already in */
+function submitPill(done,total,left){
+  const C=(2*Math.PI*15).toFixed(2),off=(C*(1-done/total)).toFixed(2);
+  return`<button type="button" class="subfab ${left?'':'ok'}" id="sa" ${left?'':'disabled'} aria-label="${left?`Submit all: ${left} page${left===1?'':'s'} to submit, ${done} of ${total} submitted`:'All pages submitted'}">
+    <span class="sf-ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle class="v" cx="18" cy="18" r="15" style="--c:${C};--o:${off}"/></svg><span class="sf-ic">${icon(left?'send':'check',15)}</span></span>
+    <span>${left?'Submit all':'All submitted'}</span>${left?`<b class="sf-n">${left}</b>`:''}</button>`}
+function celebrate(){
+  const b=document.createElement('div');b.className='burst';b.setAttribute('aria-hidden','true');
+  b.innerHTML=`<span>${icon('check',30)}</span>`+Array.from({length:18},(_,i)=>`<i style="--a:${i*20}deg;--d:${60+(i%3)*28}px;--h:${(i*47)%360}"></i>`).join('');
+  document.body.append(b);setTimeout(()=>b.remove(),1200)}
 async function home(me,v,again){
   if(!again){document.removeEventListener('rs-notify',hf);hf=e=>{if(!v.isConnected)return document.removeEventListener('rs-notify',hf);if(/^(edit_|pages_|remind|due)/.test(e.detail.kind)&&!document.querySelector('.vw'))home(me,v,1)};document.addEventListener('rs-notify',hf)}
   clearInterval(tmr);
-  v.innerHTML='<div class="empty">Loading your pages…</div>';
+  if(!again)v.innerHTML='<div class="empty">Loading your pages…</div>';/* a refresh keeps the screen until the new one is ready */
   let rows,prev;try{({rows,prev}=await load(me))}catch(e){return toast(e.message,1)}
   if(!rows.length&&!prev.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet. Your admin will assign some.</div>';fab(v);return}
   const by={};rows.forEach(r=>(by[r.pages.batches.name]??=[]).push(r));
@@ -49,12 +59,8 @@ async function home(me,v,again){
     <div class="glass card rh-cal"><div class="row"><b class="sp">${icon('calendar',16)} Due dates</b>${dueMap.size?'':'<span class="muted small">None set yet</span>'}</div><div id="cal"></div></div></section>
     <div id="duebn"></div><div id="dayl"></div>
     ${Object.entries(by).map(([b,L])=>`<h2>${esc(b)}</h2><div class="pg" style="margin-bottom:1.5rem">${L.map(card).join('')}</div>`).join('')}
-    <section class="glass card sub-panel ${todo.length?'':'alldone'}" id="subp" aria-label="Submit your work"><div class="sub-h"><span class="sub-i">${icon('check',24)}</span><div><h2>${todo.length?'Ready to submit?':'All pages submitted'}</h2><p class="muted small">${todo.length?`${done} of ${total} pages submitted so far.`:total?'Nothing left to send. Well done.':''}</p></div></div>
-      <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
-      <div class="sub-s"><span><b>${done}</b> submitted</span><span><b>${todo.length}</b> to submit</span>${notStarted?`<span class="warn"><b>${notStarted}</b> not started</span>`:''}</div>
-      <button class="btn primary sub-go" id="sa" ${todo.length?'':'disabled'}>${icon('check',18)} ${todo.length?`Review and submit ${todo.length} page${todo.length===1?'':'s'}`:'Everything is submitted'}</button>
-      ${todo.length?'<p class="muted small sub-n">You will choose the pages and confirm before anything is sent. Submitted pages are locked; your admin can reopen one if you need to change it.</p>':''}</section>
-    ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}`;
+    ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}
+    <div class="subpad"></div>${total?submitPill(done,total,todo.length):''}`;
   fab(v);
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
@@ -80,7 +86,7 @@ async function home(me,v,again){
     if(last!==stamp){try{localStorage.setItem(key,stamp)}catch{}App.notify.local({kind:'reminder',title:head,preview:Due.info(first,true).label})}};
   check();tmr=setInterval(check,30*6e4);
   /* submit: the researcher picks the pages and confirms; nothing is sent before that */
-  const sa=v.querySelector('#sa');sa.onclick=()=>{if(!todo.length)return;
+  const sa=v.querySelector('#sa');if(sa)sa.onclick=()=>{if(!todo.length)return;
     const m=App.modal(`<div class=\"list sub-dlg\" role=\"alertdialog\" aria-labelledby=\"sdt\"><h2 id=\"sdt\">Submit these pages?</h2><p class=\"muted\">Submitted pages are <b>locked</b>. To change one later you must ask your admin to reopen it.</p>
       <label class=\"sub-all\"><input type=\"checkbox\" id=\"sal\" checked> <b>Select all</b></label>
       <div class=\"sub-l\">${todo.map(r=>`<label class=\"sub-r\"><input type=\"checkbox\" data-id=\"${r.pages.id}\" checked><span><b>Page ${r.pages.page_number}</b> <small class=\"muted\">${esc(r.pages.batches.name)}</small></span>${r.status==='assigned'?'<span class=\"chip warn\">Not started</span>':''}</label>`).join('')}</div>
@@ -94,7 +100,7 @@ async function home(me,v,again){
     m.querySelector('#no').onclick=()=>m.close();
     go.onclick=async()=>{const q=chosen(),N=q.length;if(!N)return;go.disabled=true;m.dataset.lock=1;m.querySelectorAll('input,#no').forEach(x=>x.disabled=true);let n=0,bad=0,msg='';
       const work=async()=>{for(;;){const r=q.shift();if(!r)return;try{await App.rpc('submit_page',{p_page:r.pages.id});n++}catch(er){bad++;msg=er.message}go.textContent=`Submitting ${n+bad} of ${N}…`}};
-      await Promise.all([work(),work(),work()]);m.close();toast(bad?`${n} submitted, ${bad} could not be submitted: ${msg}`:`${n} page${n===1?'':'s'} submitted`,!!bad&&!n);home(me,v,1)}};
+      await Promise.all([work(),work(),work()]);m.close();toast(bad?`${n} submitted, ${bad} could not be submitted: ${msg}`:`${n} page${n===1?'':'s'} submitted`,!!bad&&!n);if(n)celebrate();home(me,v,1)}};
 }
 return{home};
 })();

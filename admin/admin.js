@@ -8,7 +8,9 @@ const initials=Mention.initials;
 const L={};const on=(ev,fn)=>{document.removeEventListener(ev,L[ev]);L[ev]=fn;document.addEventListener(ev,fn)};
 
 function home(me,v){
-  v.innerHTML='<nav class="tabs glass" id="tabs"></nav><section id="pane" class="pane"></section>';
+  const TABS=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['search',icon('search',16)+'Search'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['overview','Overview'],['tools','Tools']];
+  v.innerHTML=`<nav class="tabs glass" id="tabs">${TABS.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('')}</nav><section id="panes"></section>`;
+  S.select=App.tabbar($('#tabs'));$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t));
   S.cur=S.tab;try{history.replaceState({tab:S.tab},'')}catch{}
   if(!S.pop){S.pop=true;addEventListener('popstate',e=>{if(App.popped||document.querySelector('.vw')||document.querySelector('.mdl'))return;const t=e.state&&e.state.tab;if(t&&document.getElementById('tabs'))show(t,true)})}
   load().then(()=>{show(S.tab,true);badge()});
@@ -23,10 +25,9 @@ async function load(){
 }
 function show(t,nopush){
   S.tab=t;if(!nopush&&t!==S.cur){try{history.pushState({tab:t},'')}catch{}}S.cur=t;Hub.unmount();
-  $('#tabs').innerHTML=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['overview','Overview'],['tools','Tools']].map(([k,l])=>`<button data-t="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
-  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));badge();App.tabBadge($('#tabs [data-t=threads]'),App.inbox.n);
-  const pane=$('#pane');pane.style.animation='none';void pane.offsetWidth;pane.style.animation='';
-  ({inbox,threads:p=>Hub.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>{p.innerHTML='';Usage.mount(p)},overview:p=>Insights.mount(p)})[t](pane);
+  S.select(t);badge();App.tabBadge($('#tabs [data-t=threads]'),App.inbox.n);
+  const R_={inbox,threads:p=>Hub.mount(p),search:p=>Search.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>Usage.mount(p),overview:p=>Insights.mount(p,{fresh:!nopush,search:()=>show('search')})};
+  return App.swap($('#panes'),'pane',R_[t]);
 }
 /* ----- badge: one small request for all three counts ----- */
 async function badge(){
@@ -131,7 +132,8 @@ function wireBar(re){
 async function grid(){
   if(!S.batch)return Review.grid($('#grid'),[],'Create a project, then upload pages.');
   const[{data},dues]=await Promise.all([sb.from('page_overview').select('*').eq('batch_id',S.batch).order('page_number'),Review.dueMap(S.batch)]);
-  Review.grid($('#grid'),data||[],'No pages in this revision yet. Use Upload pages.',{dues,del:true,onDeleted:grid});
+  const el=$('#grid');if(!el)return;
+  Review.grid(el,data||[],'No pages in this revision yet. Use Upload pages.',{dues,del:true,onDeleted:grid});
 }
 /* focused pop-up for one task; only the close button or Esc closes it, so a stray tap loses nothing */
 function popup(title,fill){
@@ -142,9 +144,9 @@ function popup(title,fill){
   document.addEventListener('keydown',kd);m.querySelector('[data-x]').onclick=close;fill(m.querySelector('.pb'))}
 function pages(el){
   el.innerHTML=`<div class="glass card list">${projectBar()}<div class="row"><button class="btn" id="bu">Upload pages</button><button class="btn" id="ba">Assign pages</button></div></div><div id="grid" style="margin-top:1rem"></div>`;
-  wireBar(()=>pages(el));
+  wireBar(()=>show('pages',true));
   $('#bu').onclick=()=>popup('Upload pages',uploadPanel);$('#ba').onclick=()=>popup('Assign pages',assignPanel);
-  grid();
+  return grid();
 }
 async function enc(bmp,w,qq){const k=Math.min(1,w/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   return{blob:await new Promise(r=>c.toBlob(r,'image/webp',qq)),w:c.width,h:c.height}}

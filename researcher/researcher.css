@@ -99,16 +99,29 @@ body.zen .glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .ksr kbd{flex:none;font:600 .75rem/1 ui-monospace,Menlo,monospace;padding:.3rem .45rem;border:1px solid var(--bd);border-bottom-width:2px;border-radius:6px;background:var(--gl)}
 .ksp>.btn{width:100%;margin-top:.4rem}
 
-/* ----- submit panel on the home page (below the pages) ----- */
-.sub-panel{margin:1.5rem 0 1.5rem;padding:1.2rem 1.3rem;display:flex;flex-direction:column;gap:.8rem;border-radius:22px}
-.sub-h{display:flex;align-items:center;gap:.8rem}.sub-h h2{margin:0;font-size:1.25rem}.sub-h p{margin:.15rem 0 0}
-.sub-i{flex:none;display:grid;place-items:center;width:2.8rem;height:2.8rem;border-radius:14px;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2))}
-.sub-i svg{width:24px;height:24px}
-.sub-s{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.9rem}.sub-s b{font-size:1.1rem;margin-inline-end:.25rem}.sub-s .warn{color:#b45309}body.night .sub-s .warn{color:#fbbf24}
-.sub-go{width:100%;justify-content:center;gap:.5rem;padding:.95rem 1.2rem;font-size:1.05rem;font-weight:700;border-radius:16px;box-shadow:0 10px 28px -10px var(--acc);transition:transform .15s,box-shadow .2s,filter .2s}
-.sub-go:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.06)}.sub-go:not(:disabled):active{transform:scale(.985)}
-.sub-go:disabled{box-shadow:none;opacity:.6;cursor:default}.sub-n{margin:0}
-.sub-panel.alldone .sub-i{background:#15803d}
+/* ----- floating Submit button on the home page, and its confirm box ----- */
+.subpad{height:5rem}
+.subfab{position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:24;display:inline-flex;align-items:center;gap:.55rem;height:3rem;padding:0 .9rem 0 .4rem;border:0;border-radius:99px;background:var(--acc);color:var(--bg);font:700 1rem var(--ui);white-space:nowrap;cursor:pointer;box-shadow:0 10px 26px -10px var(--acc),var(--sh);transition:transform .2s cubic-bezier(.3,1.6,.5,1),box-shadow .2s;animation:sf-in .45s cubic-bezier(.3,1.5,.5,1)}
+.subfab:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 16px 32px -10px var(--acc),var(--sh)}
+.subfab:active:not(:disabled){transform:scale(.94)}
+.subfab:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.subfab.ok{background:#15803d;color:#fff;cursor:default;box-shadow:var(--sh)}
+.sf-ring{position:relative;display:grid;place-items:center;width:2.2rem;height:2.2rem}
+.sf-ring>svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.sf-ring circle{fill:none;stroke:currentColor;stroke-width:3;opacity:.3}
+.sf-ring circle.v{opacity:1;stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--o);animation:sf-draw .9s .2s cubic-bezier(.2,.8,.2,1) backwards}
+.sf-ic{display:grid;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.subfab:hover:not(:disabled) .sf-ic{transform:translate(2px,-2px) rotate(-8deg) scale(1.15)}
+.subfab:not(:disabled) .sf-ic{animation:sf-nudge 4s 1.5s ease-in-out infinite}
+.sf-n{min-width:1.45rem;height:1.45rem;padding:0 .35rem;display:grid;place-items:center;border-radius:99px;background:var(--bg);color:var(--acc);font-size:.8rem}
+@keyframes sf-in{from{opacity:0;transform:translateY(24px) scale(.8)}}
+@keyframes sf-draw{from{stroke-dashoffset:var(--c)}}
+@keyframes sf-nudge{0%,86%,100%{translate:0 0}90%{translate:3px -3px}95%{translate:-1px 1px}}
+.burst{position:fixed;left:50%;bottom:calc(7rem + env(safe-area-inset-bottom,0px));z-index:500;pointer-events:none}
+.burst span{position:absolute;display:grid;place-items:center;width:3.6rem;height:3.6rem;margin:-1.8rem;border-radius:50%;background:#15803d;color:#fff;animation:sf-pop 1.1s cubic-bezier(.3,1.5,.5,1) forwards}
+.burst i{position:absolute;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:hsl(var(--h) 75% 55%);animation:sf-fly .9s cubic-bezier(.15,.8,.3,1) forwards}
+@keyframes sf-pop{0%{transform:scale(0)}30%,70%{transform:scale(1);opacity:1}100%{transform:translateY(-30px) scale(.7);opacity:0}}
+@keyframes sf-fly{from{transform:rotate(var(--a)) translateX(10px)}to{transform:rotate(var(--a)) translateX(var(--d)) scale(0);opacity:.4}}
 .sub-dlg{max-width:30rem}.sub-l{display:flex;flex-direction:column;gap:.3rem;max-height:min(40vh,18rem);overflow:auto;margin:.4rem 0}
 .sub-all,.sub-r{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid var(--bd);border-radius:12px;cursor:pointer;min-height:44px}
 .sub-r span:first-of-type{flex:1}.sub-all input,.sub-r input{width:1.15rem;height:1.15rem;flex:none}

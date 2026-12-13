@@ -14,9 +14,9 @@ function grid(el,rows,empty,o={}){
 }
 const dueMap=async batch=>{const{data,error}=await sb.rpc('page_dues',{p_batch:batch||null});return new Map(error?[]:(data||[]).map(d=>[d.page_id,d]))};
 async function home(me,v){
-  v.innerHTML='<nav class="tabs glass" id="rtabs"><button data-t="p" class="on">Pages</button><button data-t="r">Researchers</button><button data-t="t">Threads</button></nav><section id="rpane" class="pane"></section>';
-  let tab='p';const tb=()=>$('#rtabs [data-t=t]');
-  const show=t=>{tab=t;document.querySelectorAll('#rtabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));Hub.unmount();const pn=$('#rpane');pn.style.animation='none';void pn.offsetWidth;pn.style.animation='';t==='p'?pages(me,pn):t==='r'?Team.researchers(pn,id=>open(id)):Hub.mount(pn)};
+  v.innerHTML=`<nav class="tabs glass" id="rtabs"><button data-t="p">Pages</button><button data-t="s">${icon('search',16)}Search</button><button data-t="r">Researchers</button><button data-t="t">Threads</button></nav><section id="rpanes"></section>`;
+  let tab='p';const tb=()=>$('#rtabs [data-t=t]'),select=App.tabbar($('#rtabs'));
+  const show=t=>{tab=t;select(t);Hub.unmount();return App.swap($('#rpanes'),'rpane',pn=>t==='p'?pages(me,pn):t==='s'?Search.mount(pn):t==='r'?Team.researchers(pn,id=>open(id)):Hub.mount(pn))};
   document.querySelectorAll('#rtabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));show('p');
   on('rs-inbox',()=>{const b=tb();b&&App.tabBadge(b,App.inbox.n)});
   on('rs-notify',()=>{if(tab!=='t')App.inbox.refresh()});
@@ -29,7 +29,7 @@ async function pages(me,v){
   const rows=(o.data||[]).filter(r=>!old.has(r.batch_id));if(!rows.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet.</div>';return}
   const inProj={};(b.data||[]).forEach(x=>inProj[x.project_id]=(inProj[x.project_id]||0)+1);
   v.innerHTML=(b.data||[]).filter(x=>rows.some(r=>r.batch_id===x.id)).map(x=>`<h2>${esc(x.name)}${inProj[x.project_id]>1?` <span class="chip">revision ${x.revision}</span>`:''}</h2><div id="g${x.id}" style="margin-bottom:1.5rem"></div>`).join('');
-  (b.data||[]).forEach(x=>{const el=document.getElementById('g'+x.id);el&&grid(el,rows.filter(r=>r.batch_id===x.id),'',{dues})});
+  (b.data||[]).forEach(x=>{const el=v.querySelector('[id="g'+x.id+'"]');el&&grid(el,rows.filter(r=>r.batch_id===x.id),'',{dues})});
 }
 const chips=Thread.chips;
 /* page lists for next / previous: one small query per project revision, kept for 5 minutes */

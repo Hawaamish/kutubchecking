@@ -1,10 +1,8 @@
-/* Admin: overview (progress, who has what, storage), note search and history log. */
+/* Admin overview: one card per job, like Tools. Opening a card shows that job alone, with a way back. */
 const Insights=(()=>{
-const {sb,$,esc,ago}=App;
+const {sb,$,esc,ago,icon,toast}=App;
 async function all(t,cols,order){const out=[];for(let f=0;;f+=1000){let q=sb.from(t).select(cols);if(order)q=q.order(order);const{data,error}=await q.range(f,f+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}}
-const table=(head,rows)=>`<div style="overflow:auto;max-height:60vh"><table style="width:100%;border-collapse:collapse;text-align:start"><tr>${head.map(h=>`<th style="text-align:start;padding:.35rem">${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td dir="auto" style="padding:.35rem;border-top:1px solid #8884">${c}</td>`).join('')}</tr>`).join('')||'<tr><td>Nothing to show.</td></tr>'}</table></div>`;
-const card=(title,html)=>`<div class="glass card list"><h2>${title}</h2>${html}</div>`;
-const meter=(label,used,max)=>{const p=Math.min(100,used/max*100);return`<div>${label}: ${(used/1048576).toFixed(1)} of ${max/1048576} MB (${p.toFixed(0)}%)<progress max="100" value="${p}" style="width:100%"></progress>${p>=80?`<b style="color:var(--bad)">${p>=95?'Almost full. Download a backup and delete old pages now.':'Filling up. Plan to clear finished pages.'}</b>`:''}</div>`};
+const meter=(label,used,max)=>{const p=Math.min(100,used/max*100);return`<div class="ovm"><div class="row small"><span class="sp">${label}</span><b>${(used/1048576).toFixed(1)} of ${Math.round(max/1048576)} MB</b></div><div class="ubar ${p>=80?'hot':''}"><i style="width:${p}%"></i></div>${p>=80?`<b class="small warn">${p>=95?'Almost full. Download a backup and delete old pages now.':'Filling up. Plan to clear finished pages.'}</b>`:''}</div>`};
 async function pdf(id,title,name){
   const w=open('','_blank');if(!w)return App.toast('Allow pop-ups to export',1);w.document.write('Preparing…');
   try{const res=await Promise.all([sb.from('pages').select('normal_path,width,height').eq('id',id).single(),sb.from('marks').select('id,kind,geometry').eq('page_id',id).is('deleted_at',null),sb.from('callouts').select('author_id,mark_id,number,status,body_text').eq('page_id',id).order('number'),sb.from('ink_layers').select('data').eq('page_id',id)]);
@@ -30,41 +28,119 @@ async function replaceImage(id,file){
   await sb.storage.from('pages').remove([pg.thumb_path,pg.normal_path,pg.zoom_path].filter(Boolean));return true}
 const sure=text=>new Promise(ok=>{const m=App.modal(`<div class="list"><p>${esc(text)}</p><div class="row"><button class="btn primary sp" data-y>Replace anyway</button><button class="btn" data-n>Cancel</button></div></div>`);m.dataset.lock=1;
   m.onclick=e=>{const y=e.target.closest('[data-y]');if(y||e.target.closest('[data-n]')){m.close();ok(!!y)}}});
-async function mount(el){
-  el.innerHTML='<p class="muted">Loading…</p>';
-  try{
-    const[P,U,RA,VA,C]=await Promise.all([all('pages','id,page_number,batches(name)','id'),all('profiles','id,full_name,email','id'),all('researcher_assignments','researcher_id,page_id,status'),all('reviewer_assignments','reviewer_id,page_id'),all('callouts','id,page_id,number,status,body_text','id')]);
-    const name=new Map(U.map(u=>[u.id,esc(u.full_name||u.email)])),pl=p=>p?esc(`${p.batches?.name||'Pages'}, page ${p.page_number}`):'',pm=new Map(P.map(p=>[p.id,p]));
-    const rows=P.sort((a,b)=>pl(a).localeCompare(pl(b),undefined,{numeric:true})).map(p=>{
-      const r=RA.filter(x=>x.page_id===p.id),v=VA.filter(x=>x.page_id===p.id),c=C.filter(x=>x.page_id===p.id),done=c.filter(x=>x.status==='resolved').length;
-      const state=c.length&&done===c.length&&r.every(x=>x.status==='submitted')?'<b>Final</b>':!r.length?'Unassigned':r.every(x=>x.status==='submitted')?'In review':'With researcher';
-      return[pl(p),r.map(x=>`${name.get(x.researcher_id)||'?'} (${esc(x.status)})`).join(', '),v.map(x=>name.get(x.reviewer_id)||'?').join(', '),`${done}/${c.length}`,state]});
-    const people=(list,key)=>[...new Set(list.map(x=>x[key]))].map(id=>{const m=list.filter(x=>x[key]===id),ids=new Set(m.map(x=>x.page_id)),c=C.filter(x=>ids.has(x.page_id));
-      return[name.get(id)||'?',m.length,key==='researcher_id'?`${m.filter(x=>x.status==='submitted').length} submitted`:`${c.filter(x=>x.status==='resolved').length}/${c.length} resolved`]});
-    el.innerHTML=`<div class="list">${card('Storage','<div id="st">Checking…</div>')}
-      ${card('Pages and assignments',table(['Page','Researchers','Reviewers','Resolved','Status'],rows))}
-      ${card('Researchers',table(['Name','Pages','Progress'],people(RA,'researcher_id')))}
-      ${card('Reviewers',table(['Name','Pages','Progress'],people(VA,'reviewer_id')))}
-      ${card('Export a page to PDF','<select id="xp">'+P.map(p=>`<option value="${p.id}">${pl(p)}</option>`).join('')+'</select><button class="btn" id="xb">Print or save as PDF</button>')}
-      ${card('Manage a page','<p class="muted small">Uses the page chosen under Export.</p><label class="small muted">Replace its image<input type="file" id="ri" accept="image/*"></label><button class="btn bad" id="dp">Delete this page</button>')}
-      ${card('Archive finished batches','<p class="muted small">Archived batches are hidden from researchers and reviewers. Nothing is deleted and no storage is freed.</p><div id="ar">Checking…</div>')}
-      ${card('Search notes','<input id="q" dir="auto" placeholder="Word or phrase in any note"><div id="qr"></div>')}
-      ${card('History log','<button class="btn" id="hb">Show latest 200 entries</button><div id="hr"></div>')}</div>`;
-    $('#xb',el).onclick=()=>pdf($('#xp',el).value,pl(pm.get($('#xp',el).value)),name);
-    $('#ri',el).onchange=async e=>{const file=e.target.files[0],id=$('#xp',el).value;if(!file||!id)return;e.target.disabled=true;
-      try{if(await replaceImage(id,file))App.toast('Image replaced for '+pm.get(id).page_number)}catch(er){App.toast(er.message,1)}e.target.disabled=false;e.target.value=''};
-    $('#dp',el).onclick=async()=>{const p=pm.get($('#xp',el).value);if(p&&await Danger.deletePage(p.id,p.page_number))mount(el)};
-    const archive=async()=>{const{data,error}=await sb.from('batches').select('id,name,revision,archived').order('created_at');
-      if(error){$('#ar',el).textContent='Run supabase/update5.sql to turn on archiving.';return}
-      $('#ar',el).innerHTML=table(['Batch',''],data.map(b=>[`${esc(b.name)} (revision ${b.revision||1})`,`<button class="btn" data-id="${b.id}" data-on="${b.archived?1:''}">${b.archived?'Restore':'Archive'}</button>`]));
-      $('#ar',el).querySelectorAll('button').forEach(x=>x.onclick=async()=>{const r=await sb.from('batches').update({archived:!x.dataset.on}).eq('id',x.dataset.id);if(r.error)return App.toast(r.error.message,1);archive()})};
-    archive();
-    $('#q',el).oninput=e=>{const q=e.target.value.trim().toLowerCase();$('#qr',el).innerHTML=q.length<2?'':table(['Page','Note','Text'],C.filter(c=>(c.body_text||'').toLowerCase().includes(q)).slice(0,100).map(c=>[pl(pm.get(c.page_id)),c.number??'',esc(c.body_text)]))};
-    $('#hb',el).onclick=async()=>{const{data,error}=await sb.from('audit_log').select('*').limit(200).order('id',{ascending:false});
-      if(error)return App.toast(error.message,1);
-      const show=(k,v)=>v&&name.has(v)?name.get(v):/_at$/.test(k)?esc(ago(v)):esc(typeof v==='object'?JSON.stringify(v):v).slice(0,200);
-      const keys=Object.keys(data[0]||{}).filter(k=>k!=='id');$('#hr',el).innerHTML=table(keys.map(esc),data.map(d=>keys.map(k=>d[k]==null?'':show(k,d[k]))))};
-    App.rpc('usage_report').then(u=>{const l=u.at(-1)||{};$('#st',el).innerHTML=meter('Page images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{$('#st',el).textContent='Run supabase/update3.sql to see storage.'});
-  }catch(e){el.innerHTML=`<p>Could not load the overview: ${esc(e.message)}</p>`}
+const lazy=root=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u)}}),{rootMargin:'200px'});
+  root.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&io.observe(i))};
+
+/* ----- data ----- */
+async function load(){
+  const[P,U,RA,VA,C,B]=await Promise.all([all('pages','id,page_number,batch_id,thumb_path,batches(name)','id'),all('profiles','id,full_name,email,color','id'),all('researcher_assignments','researcher_id,page_id,status'),all('reviewer_assignments','reviewer_id,page_id'),all('callouts','id,page_id,status,deleted_at','id'),all('batches','*','created_at')]);
+  const user=new Map(U.map(u=>[u.id,u])),name=new Map(U.map(u=>[u.id,esc(u.full_name||u.email)])),co=C.filter(c=>!c.deleted_at);
+  const group=(list,key)=>list.reduce((m,x)=>((m.get(x[key])||m.set(x[key],[]).get(x[key])).push(x),m),new Map());
+  const ra=group(RA,'page_id'),va=group(VA,'page_id'),cp=group(co,'page_id');
+  const label=p=>`${p.batches?.name||'Pages'}, page ${p.page_number}`;
+  const pages=P.map(p=>{const r=ra.get(p.id)||[],v=va.get(p.id)||[],c=cp.get(p.id)||[],done=c.filter(x=>x.status==='resolved').length;
+    const state=c.length&&done===c.length&&r.every(x=>x.status==='submitted')?'final':!r.length?'none':r.every(x=>x.status==='submitted')?'review':'work';
+    return{...p,r,v,notes:c.length,done,state,label:label(p)}}).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
+  return{pages,byId:new Map(pages.map(p=>[p.id,p])),user,name,RA,VA,co,batches:B};
 }
+const ST={work:'With researcher',review:'In review',final:'Final',none:'Unassigned'};
+function peopleRows(D,list,key){return[...new Set(list.map(x=>x[key]))].map(id=>{const m=list.filter(x=>x[key]===id),ids=new Set(m.map(x=>x.page_id)),c=D.co.filter(x=>ids.has(x.page_id));
+  const a=key==='researcher_id'?m.filter(x=>x.status==='submitted').length:c.filter(x=>x.status==='resolved').length,b=key==='researcher_id'?m.length:c.length;
+  return{u:D.user.get(id),n:m.length,a,b,text:key==='researcher_id'?`${a} of ${b} submitted`:`${a} of ${b} notes resolved`}}).sort((x,y)=>(x.u?.full_name||'').localeCompare(y.u?.full_name||''))}
+
+/* ----- screen ----- */
+const S={view:null,filter:'all',page:null,batch:'',num:''};
+let root=null,D=null,ctx={};
+const go=view=>{S.view=view;return paint()};
+const paint=()=>App.swap(root,'ovv',p=>{if(!S.view)return home(p);
+  const[title,fn]=VIEWS[S.view];p.innerHTML=`<div class="ovh"><button type="button" class="btn" data-back>${icon('prev',16)} Overview</button><h2>${title}</h2></div><div class="ovb"></div>`;
+  p.querySelector('[data-back]').onclick=()=>go(null);return fn(p.querySelector('.ovb'))});
+const reload=async()=>{D=await load();await paint()};
+
+function home(el){
+  const n=k=>D.pages.filter(p=>p.state===k).length,T=D.pages.length||1;
+  const Rs=peopleRows(D,D.RA,'researcher_id'),Vs=peopleRows(D,D.VA,'reviewer_id'),sum=(L,k)=>L.reduce((s,x)=>s+x[k],0);
+  const card=(key,ic,title,desc,figure,extra='')=>`<button type="button" class="glass card ovc" data-go="${key}"><span class="ovt"><span class="ti">${icon(ic,20)}</span><b>${title}</b></span><span class="muted small">${desc}</span>${figure?`<span class="ovf">${figure}</span>`:''}${extra}<span class="ovo">Open ${icon('next',14)}</span></button>`;
+  const archived=D.batches.filter(b=>b.archived).length;
+  el.innerHTML=`<div class="ovg">
+    ${card('pages','layers','Pages','Where every page stands.',`<b>${D.pages.length}</b> page${D.pages.length===1?'':'s'}`,
+      `<span class="ovbar">${Object.keys(ST).map(k=>`<i class="s-${k}" style="width:${n(k)/T*100}%"></i>`).join('')}</span><span class="ovl">${Object.keys(ST).map(k=>`<span><i class="s-${k}"></i>${ST[k]} ${n(k)}</span>`).join('')}</span>`)}
+    ${card('researchers','pen','Researchers','Who has pages, and how far they are.',`<b>${Rs.length}</b> working`,`<span class="small muted">${sum(Rs,'a')} of ${sum(Rs,'b')} assignments submitted</span>`)}
+    ${card('reviewers','users','Reviewers','Who is checking which pages.',`<b>${Vs.length}</b> reviewing`,`<span class="small muted">Open notes: ${D.co.filter(c=>c.status!=='resolved').length}</span>`)}
+    ${card('manage','expand','Manage a page','Open, replace the image, print or delete.','')}
+    ${card('search','search','Search notes','Find any note or reply and jump to its page.',`<b>${D.co.length}</b> note${D.co.length===1?'':'s'}`)}
+    ${card('archive','inbox','Archive','Hide finished projects from the team.',`<b>${archived}</b> archived`)}
+    ${card('history','clock','History log','The latest 200 changes.','')}
+    <div class="glass card ovc flat"><span class="ovt"><span class="ti">${icon('disk',20)}</span><b>Storage</b></span><div class="ovst small muted">Checking…</div></div></div>`;
+  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='search'?ctx.search():go(b.dataset.go));
+  const st=el.querySelector('.ovst');
+  App.rpc('usage_report').then(u=>{const l=u.at(-1)||{};st.innerHTML=meter('Images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{st.textContent='Run supabase/update3.sql to see storage.'});
+}
+const who=(D,list,key,withStatus)=>list.map(x=>(D.name.get(x[key])||'?')+(withStatus?` <span class="muted">(${esc(x.status)})</span>`:'')).join(', ')||'<span class="muted">nobody</span>';
+function pagesView(el){
+  const L=D.pages.filter(p=>S.filter==='all'||p.state===S.filter);
+  el.innerHTML=`<div class="hf">${[['all','All'],...Object.entries(ST)].map(([k,l])=>`<button type="button" class="fb ${S.filter===k?'on':''}" data-f="${k}">${l}<small>${k==='all'?D.pages.length:D.pages.filter(p=>p.state===k).length}</small></button>`).join('')}</div>
+    <div class="ovrows">${L.map(p=>`<button type="button" class="glass ovr" data-p="${p.id}"><span class="ovr-m"><b dir="auto">${esc(p.label)}</b><span class="small">Researchers: ${who(D,p.r,'researcher_id',1)}</span><span class="small">Reviewers: ${who(D,p.v,'reviewer_id')}</span></span><span class="small muted">${p.done}/${p.notes} resolved</span><span class="chip s-${p.state}">${ST[p.state]}</span></button>`).join('')||'<div class="glass card empty">No pages here.</div>'}</div>`;
+  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;pagesView(el)});
+  el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>Review.open(b.dataset.p));
+}
+const peopleView=key=>el=>{const L=peopleRows(D,key==='researcher_id'?D.RA:D.VA,key);
+  el.innerHTML=`<div class="ovg">${L.map(x=>`<div class="glass card ovc flat" style="--c:${esc(x.u?.color||'#888')}"><span class="ovt"><span class="tav sm">${esc(Mention.initials(x.u?.full_name||x.u?.email||'?'))}</span><b dir="auto">${esc(x.u?.full_name||x.u?.email||'?')}</b></span><span class="ovf"><b>${x.n}</b> page${x.n===1?'':'s'}</span><div class="ubar"><i style="width:${x.b?x.a/x.b*100:0}%;background:var(--c)"></i></div><span class="small muted">${x.text}</span></div>`).join('')||'<div class="glass card empty">Nobody has pages yet.</div>'}</div>`};
+
+function manageView(el){
+  const books=D.batches.filter(b=>D.pages.some(p=>p.batch_id===b.id));
+  if(!books.length){el.innerHTML='<div class="glass card empty">Upload pages first.</div>';return}
+  if(!books.some(b=>b.id===S.batch))S.batch=D.byId.get(S.page)?.batch_id||books.at(-1).id;
+  el.innerHTML=`<div class="mpg"><section class="glass card list mpl"><div class="mpf"><select aria-label="Project">${books.map(b=>`<option value="${b.id}" ${b.id===S.batch?'selected':''}>${esc(b.name)}${b.revision>1?' · v'+b.revision:''}</option>`).join('')}</select><input type="number" min="1" placeholder="Page no." aria-label="Find a page number" value="${esc(S.num)}"></div><div class="mpt"></div></section><section class="glass card list mpd"></section></div>`;
+  const q=s=>el.querySelector(s),grid=q('.mpt'),det=q('.mpd');
+  function thumbs(){const L=D.pages.filter(p=>p.batch_id===S.batch&&(!S.num||String(p.page_number).startsWith(S.num)));
+    grid.innerHTML=L.map(p=>`<button type="button" class="mpb ${p.id===S.page?'on':''}" data-p="${p.id}"><img alt="" data-p="${esc(p.thumb_path||'')}"><span>${p.page_number}</span></button>`).join('')||'<div class="muted small">No page with that number.</div>';
+    grid.querySelectorAll('button').forEach(b=>b.onclick=()=>{S.page=b.dataset.p;grid.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));detail();if(innerWidth<760)det.scrollIntoView({behavior:'smooth'})});lazy(grid)}
+  function detail(){const p=D.byId.get(S.page);
+    if(!p||p.batch_id!==S.batch){det.innerHTML=`<div class="sidle">${icon('layers',40)}<b>Choose a page</b><span class="small">Its details and actions show here.</span></div>`;return}
+    det.innerHTML=`<div class="mph"><img alt="" data-p="${esc(p.thumb_path||'')}"><div><h2 dir="auto">${esc(p.label)}</h2><span class="chip s-${p.state}">${ST[p.state]}</span><p class="small">Researchers: ${who(D,p.r,'researcher_id',1)}<br>Reviewers: ${who(D,p.v,'reviewer_id')}<br>${p.notes} note${p.notes===1?'':'s'}, ${p.done} resolved</p></div></div>
+      <div class="mpa"><button type="button" class="btn primary" data-a="open">${icon('go',16)} Open page</button><button type="button" class="btn" data-a="pdf">${icon('down',16)} Print or save PDF</button></div>
+      <label class="drop" tabindex="0"><b>Replace the image</b><span class="muted small">Drop a new image here, or click to choose one. Notes stay on the page.</span><input type="file" accept="image/*" hidden></label>
+      <button type="button" class="btn bad" data-a="del">${icon('trash',15)} Delete this page</button>`;
+    lazy(det);
+    det.querySelector('[data-a=open]').onclick=()=>Review.open(p.id);
+    det.querySelector('[data-a=pdf]').onclick=()=>pdf(p.id,esc(p.label),D.name);
+    det.querySelector('[data-a=del]').onclick=async()=>{if(await Danger.deletePage(p.id,p.page_number)){S.page=null;reload()}};
+    const dz=det.querySelector('.drop'),fi=dz.querySelector('input');let busy=false;
+    const put=async file=>{if(!file||busy)return;if(!file.type.startsWith('image/'))return toast('Choose an image file',1);busy=true;dz.classList.add('over');dz.querySelector('b').textContent='Replacing…';
+      try{if(await replaceImage(p.id,file)){toast(`Image replaced for page ${p.page_number}`);return reload()}}catch(e){toast(e.message,1)}busy=false;detail()};
+    fi.onchange=()=>put(fi.files[0]);dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}};
+    ['dragenter','dragover'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('over')}));dz.ondragleave=()=>dz.classList.remove('over');
+    dz.ondrop=e=>{e.preventDefault();put(e.dataTransfer.files[0])};
+  }
+  q('select').onchange=e=>{S.batch=e.target.value;S.page=null;thumbs();detail()};
+  q('input').oninput=e=>{S.num=e.target.value.trim();thumbs();const x=D.pages.find(p=>p.batch_id===S.batch&&String(p.page_number)===S.num);if(x){S.page=x.id;thumbs();detail()}};
+  thumbs();detail();
+}
+function archiveView(el){
+  if(!D.batches.length){el.innerHTML='<div class="glass card empty">No projects yet.</div>';return}
+  el.innerHTML=`<p class="muted small">Archived projects are hidden from researchers and reviewers. Nothing is deleted and no storage is freed.</p><div class="ovrows">${D.batches.map(b=>`<div class="glass ovr flat"><span class="ovr-m"><b dir="auto">${esc(b.name)}</b><span class="small muted">Revision ${b.revision||1} · ${D.pages.filter(p=>p.batch_id===b.id).length} pages${b.archived?' · archived':''}</span></span><button type="button" class="btn" data-id="${b.id}">${b.archived?'Restore':'Archive'}</button></div>`).join('')}</div>`;
+  el.querySelectorAll('[data-id]').forEach(x=>x.onclick=async()=>{const b=D.batches.find(v=>v.id===x.dataset.id);x.disabled=true;
+    const r=await sb.from('batches').update({archived:!b.archived}).eq('id',b.id);
+    if(r.error){x.disabled=false;return toast(/archived/.test(r.error.message)?'Archiving needs the "archived" column on batches (the update5.sql the app refers to).':r.error.message,1)}
+    b.archived=!b.archived;archiveView(el)});
+}
+async function historyView(el){
+  const{data,error}=await sb.from('audit_log').select('*').limit(200).order('id',{ascending:false});
+  if(error){el.innerHTML=`<div class="glass card empty">${esc(error.message)}</div>`;return}
+  const show=(k,v)=>v&&D.name.has(v)?D.name.get(v):/_at$/.test(k)?esc(ago(v)):esc((typeof v==='object'?JSON.stringify(v):String(v)).slice(0,200));
+  const keys=Object.keys(data[0]||{}).filter(k=>k!=='id');
+  el.innerHTML=data.length?`<div class="glass card ovtb"><table><tr>${keys.map(k=>`<th>${esc(k.replace(/_/g,' '))}</th>`).join('')}</tr>${data.map(d=>`<tr>${keys.map(k=>`<td dir="auto">${d[k]==null?'':show(k,d[k])}</td>`).join('')}</tr>`).join('')}</table></div>`:'<div class="glass card empty">Nothing logged yet.</div>';
+}
+const VIEWS={pages:['Pages',pagesView],researchers:['Researchers',peopleView('researcher_id')],reviewers:['Reviewers',peopleView('reviewer_id')],
+  manage:['Manage a page',manageView],archive:['Archive',archiveView],history:['History log',historyView]};
+
+/* o = {search(), fresh: start at the cards} */
+async function mount(el,o={}){
+  ctx=o;if(o.fresh)S.view=null;
+  el.innerHTML='<p class="muted">Loading…</p>';
+  try{D=await load();el.innerHTML='';root=el;await paint()}
+  catch(e){el.innerHTML=`<div class="glass card empty">Could not load the overview: ${esc(e.message)}</div>`}
+}
+document.addEventListener('rs-page-deleted',()=>{if(root?.isConnected&&root.closest('.tp.live'))reload().catch(()=>{})});
 return{mount}})();
