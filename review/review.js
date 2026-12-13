@@ -219,6 +219,7 @@ async function open(id,opts={}){
       if(i<0)V.co.push({...n,body:{text:'',files:[],...n.body}});else{const c=V.co[i];Object.assign(c,n,{body:{text:'',files:[],...n.body}});(c.rf||[]).forEach(f=>f());const e=cds.get(c.id);e&&fill(e,c)}
       people();layout()})
     .on('postgres_changes',{event:'*',schema:'public',table:'marks',filter:'page_id=eq.'+id},p=>{const n=p.new;if(!n||!n.id)return;const i=V.mk.findIndex(x=>x.id===n.id);if(n.deleted_at){if(i>=0)V.mk.splice(i,1)}else if(i<0)V.mk.push(n);else Object.assign(V.mk[i],n);layout()})
+    .on('postgres_changes',{event:'*',schema:'public',table:'ink_layers',filter:'page_id=eq.'+id},async()=>{const{data}=await sb.from('ink_layers').select('author_id,data').eq('page_id',id);if(data){V.ink=data;layout()}})
     .subscribe();
   people();layout();fit();
   /* a locked zoom stays the same on every page */
