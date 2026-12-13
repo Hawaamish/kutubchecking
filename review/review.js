@@ -25,7 +25,8 @@ async function home(me,v){
 async function pages(me,v){
   v.innerHTML='<div class="empty">Loading pages…</div>';
   const[o,b,dues]=await Promise.all([sb.from('page_overview').select('*').order('page_number'),sb.from('batches').select('id,name,project_id,revision').order('created_at'),dueMap()]);
-  const rows=o.data||[];if(!rows.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet.</div>';return}
+  const old=new Set(((await sb.from('batches').select('id').eq('archived',true)).data||[]).map(x=>x.id));
+  const rows=(o.data||[]).filter(r=>!old.has(r.batch_id));if(!rows.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet.</div>';return}
   const inProj={};(b.data||[]).forEach(x=>inProj[x.project_id]=(inProj[x.project_id]||0)+1);
   v.innerHTML=(b.data||[]).filter(x=>rows.some(r=>r.batch_id===x.id)).map(x=>`<h2>${esc(x.name)}${inProj[x.project_id]>1?` <span class="chip">revision ${x.revision}</span>`:''}</h2><div id="g${x.id}" style="margin-bottom:1.5rem"></div>`).join('');
   (b.data||[]).forEach(x=>{const el=document.getElementById('g'+x.id);el&&grid(el,rows.filter(r=>r.batch_id===x.id),'',{dues})});

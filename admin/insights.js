@@ -16,6 +16,20 @@ async function pdf(id,title,name){
     const img=new w.Image();img.onload=()=>w.print();img.src=url}
   catch(e){w.close();App.toast(e.message,1)}
 }
+/* new file names, so devices do not keep showing the cached old image */
+async function replaceImage(id,file){
+  const{data:pg,error}=await sb.from('pages').select('thumb_path,normal_path,zoom_path,width,height').eq('id',id).single();if(error)throw error;
+  const bmp=await createImageBitmap(file),v=Date.now().toString(36),row={},added=[];
+  if(pg.width&&Math.abs(bmp.height/bmp.width-pg.height/pg.width)>.02&&!await sure('The new image has a different shape, so existing marks may sit in the wrong places.'))return false;
+  try{for(const[n,w,q]of[['thumb',260,.7],['normal',1400,.82],['zoom',2600,.8]]){
+    const k=Math.min(1,w/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    const path=`${id}/${n}-${v}.webp`,up=await sb.storage.from('pages').upload(path,await new Promise(r=>c.toBlob(r,'image/webp',q)),{contentType:'image/webp',cacheControl:'31536000'});if(up.error)throw up.error;
+    added.push(path);row[n+'_path']=path;if(n==='normal'){row.width=c.width;row.height=c.height}}
+    const u=await sb.from('pages').update(row).eq('id',id);if(u.error)throw u.error}
+  catch(e){added.length&&await sb.storage.from('pages').remove(added);throw e}
+  await sb.storage.from('pages').remove([pg.thumb_path,pg.normal_path,pg.zoom_path].filter(Boolean));return true}
+const sure=text=>new Promise(ok=>{const m=App.modal(`<div class="list"><p>${esc(text)}</p><div class="row"><button class="btn primary sp" data-y>Replace anyway</button><button class="btn" data-n>Cancel</button></div></div>`);m.dataset.lock=1;
+  m.onclick=e=>{const y=e.target.closest('[data-y]');if(y||e.target.closest('[data-n]')){m.close();ok(!!y)}}});
 async function mount(el){
   el.innerHTML='<p class="muted">Loading…</p>';
   try{
@@ -32,9 +46,19 @@ async function mount(el){
       ${card('Researchers',table(['Name','Pages','Progress'],people(RA,'researcher_id')))}
       ${card('Reviewers',table(['Name','Pages','Progress'],people(VA,'reviewer_id')))}
       ${card('Export a page to PDF','<select id="xp">'+P.map(p=>`<option value="${p.id}">${pl(p)}</option>`).join('')+'</select><button class="btn" id="xb">Print or save as PDF</button>')}
+      ${card('Manage a page','<p class="muted small">Uses the page chosen under Export.</p><label class="small muted">Replace its image<input type="file" id="ri" accept="image/*"></label><button class="btn bad" id="dp">Delete this page</button>')}
+      ${card('Archive finished batches','<p class="muted small">Archived batches are hidden from researchers and reviewers. Nothing is deleted and no storage is freed.</p><div id="ar">Checking…</div>')}
       ${card('Search notes','<input id="q" dir="auto" placeholder="Word or phrase in any note"><div id="qr"></div>')}
       ${card('History log','<button class="btn" id="hb">Show latest 200 entries</button><div id="hr"></div>')}</div>`;
     $('#xb',el).onclick=()=>pdf($('#xp',el).value,pl(pm.get($('#xp',el).value)),name);
+    $('#ri',el).onchange=async e=>{const file=e.target.files[0],id=$('#xp',el).value;if(!file||!id)return;e.target.disabled=true;
+      try{if(await replaceImage(id,file))App.toast('Image replaced for '+pm.get(id).page_number)}catch(er){App.toast(er.message,1)}e.target.disabled=false;e.target.value=''};
+    $('#dp',el).onclick=async()=>{const p=pm.get($('#xp',el).value);if(p&&await Danger.deletePage(p.id,p.page_number))mount(el)};
+    const archive=async()=>{const{data,error}=await sb.from('batches').select('id,name,revision,archived').order('created_at');
+      if(error){$('#ar',el).textContent='Run supabase/update5.sql to turn on archiving.';return}
+      $('#ar',el).innerHTML=table(['Batch',''],data.map(b=>[`${esc(b.name)} (revision ${b.revision||1})`,`<button class="btn" data-id="${b.id}" data-on="${b.archived?1:''}">${b.archived?'Restore':'Archive'}</button>`]));
+      $('#ar',el).querySelectorAll('button').forEach(x=>x.onclick=async()=>{const r=await sb.from('batches').update({archived:!x.dataset.on}).eq('id',x.dataset.id);if(r.error)return App.toast(r.error.message,1);archive()})};
+    archive();
     $('#q',el).oninput=e=>{const q=e.target.value.trim().toLowerCase();$('#qr',el).innerHTML=q.length<2?'':table(['Page','Note','Text'],C.filter(c=>(c.body_text||'').toLowerCase().includes(q)).slice(0,100).map(c=>[pl(pm.get(c.page_id)),c.number??'',esc(c.body_text)]))};
     $('#hb',el).onclick=async()=>{const{data,error}=await sb.from('audit_log').select('*').limit(200).order('id',{ascending:false});
       if(error)return App.toast(error.message,1);

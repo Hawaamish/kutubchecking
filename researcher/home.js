@@ -59,6 +59,7 @@ async function home(me,v,again){
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
   v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));
+  {const k=App.peek();if(k&&rows.some(r=>r.pages.id===k.id))open(k.id)}
   v.querySelectorAll('.pc2[data-h]').forEach(c=>c.onclick=()=>R.openPage(prev.find(r=>r.pages.id===c.dataset.h),back,prev));
   /* calendar: tap a day to list the pages due then */
   const dl=v.querySelector('#dayl');

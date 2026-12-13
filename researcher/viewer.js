@@ -317,6 +317,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   rl.style.width=V.W+'px';rl.style.height=V.H+'px';rl.style.top=MT+'px';render();lockUI(!!rq.data?.length);fit();layout();wake();
   let z=0;try{z=+localStorage.getItem('rs.zoom')}catch{}
   if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();$('#zl').classList.add('on')}
+  {const k=App.take(pg.id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id:pg.id,V,flush}}
   reveal();
   const seen='rs.keys.seen.'+me.id;let first=true;try{first=!localStorage.getItem(seen)}catch{}
   if(first&&el.isConnected){showKeys(true);try{localStorage.setItem(seen,'1')}catch{}}

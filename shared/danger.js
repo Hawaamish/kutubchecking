@@ -28,7 +28,7 @@ async function deletePage(id,number){
   const r=await guard({title:`Delete page ${number}?`,action:'Delete page',body:'<p>This removes the page, its image, every researcher\'s notes and marks on it, and all threads and replies. It cannot be undone.</p>'},code=>rpc('delete_page',{p_page:id,p_code:code}));
   if(!r)return false;
   const errors=[];for(const work of[
-    ()=>removeFiles('pages',['thumb','normal','zoom'].map(n=>`${id}/${n}.webp`)),
+    async()=>removeFiles('pages',await listAll('pages',id)),
     async()=>removeFiles('attachments',await listAll('attachments',id))
   ])try{await work()}catch(e){errors.push(e.message||String(e))}
   toast(errors.length?`Page ${number} deleted, but stored files could not all be removed: ${errors.join('; ')}`:`Page ${number} deleted${errors.length?'':' and its files removed'}`,!!errors.length);return true}
