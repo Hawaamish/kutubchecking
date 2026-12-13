@@ -45,10 +45,15 @@ async function home(me,v,again){
   v.innerHTML=`<section class="rh"><div class="glass card rh-sum"><h2>Hello, ${esc((me.full_name||me.email||'').split(' ')[0])}</h2>
     <div class="rh-stats"><span><b>${total}</b>pages</span><span><b>${done}</b>submitted</span><span><b>${todo.length}</b>to do</span></div>
     <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
-    <div class="row"><button class="btn primary" id="sa" ${todo.length?'':'disabled'}>${icon('check',16)} Submit all${todo.length?` (${todo.length})`:''}</button><span class="muted small sp">${todo.length?'Submits every page that is not submitted yet.':total?'Everything is submitted.':''}</span></div></div>
+</div>
     <div class="glass card rh-cal"><div class="row"><b class="sp">${icon('calendar',16)} Due dates</b>${dueMap.size?'':'<span class="muted small">None set yet</span>'}</div><div id="cal"></div></div></section>
     <div id="duebn"></div><div id="dayl"></div>
     ${Object.entries(by).map(([b,L])=>`<h2>${esc(b)}</h2><div class="pg" style="margin-bottom:1.5rem">${L.map(card).join('')}</div>`).join('')}
+    <section class="glass card sub-panel ${todo.length?'':'alldone'}" id="subp" aria-label="Submit your work"><div class="sub-h"><span class="sub-i">${icon('check',24)}</span><div><h2>${todo.length?'Ready to submit?':'All pages submitted'}</h2><p class="muted small">${todo.length?`${done} of ${total} pages submitted so far.`:total?'Nothing left to send. Well done.':''}</p></div></div>
+      <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
+      <div class="sub-s"><span><b>${done}</b> submitted</span><span><b>${todo.length}</b> to submit</span>${notStarted?`<span class="warn"><b>${notStarted}</b> not started</span>`:''}</div>
+      <button class="btn primary sub-go" id="sa" ${todo.length?'':'disabled'}>${icon('check',18)} ${todo.length?`Review and submit ${todo.length} page${todo.length===1?'':'s'}`:'Everything is submitted'}</button>
+      ${todo.length?'<p class="muted small sub-n">You will choose the pages and confirm before anything is sent. Submitted pages are locked; your admin can reopen one if you need to change it.</p>':''}</section>
     ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}`;
   fab(v);
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
@@ -73,11 +78,21 @@ async function home(me,v,again){
     const key='rs.due.'+me.id,stamp=Due.ymd(new Date())+'|'+lvl+'|'+L.length;let last=null;try{last=localStorage.getItem(key)}catch{}
     if(last!==stamp){try{localStorage.setItem(key,stamp)}catch{}App.notify.local({kind:'reminder',title:head,preview:Due.info(first,true).label})}};
   check();tmr=setInterval(check,30*6e4);
-  /* submit every page that is not submitted yet */
-  const sa=v.querySelector('#sa');sa.onclick=()=>{const m=App.modal(`<div class="list"><h2>Submit all pages?</h2><p>${todo.length} page${todo.length===1?'':'s'} will be submitted and locked.${notStarted?` <b>${notStarted}</b> of them ${notStarted===1?'has':'have'} not been started.`:''} If you need to change one later you can ask your admin to reopen it.</p><div class="row"><button class="btn primary sp" id="go">Submit ${todo.length}</button><button class="btn" id="no">Not yet</button></div></div>`);
+  /* submit: the researcher picks the pages and confirms; nothing is sent before that */
+  const sa=v.querySelector('#sa');sa.onclick=()=>{if(!todo.length)return;
+    const m=App.modal(`<div class=\"list sub-dlg\" role=\"alertdialog\" aria-labelledby=\"sdt\"><h2 id=\"sdt\">Submit these pages?</h2><p class=\"muted\">Submitted pages are <b>locked</b>. To change one later you must ask your admin to reopen it.</p>
+      <label class=\"sub-all\"><input type=\"checkbox\" id=\"sal\" checked> <b>Select all</b></label>
+      <div class=\"sub-l\">${todo.map(r=>`<label class=\"sub-r\"><input type=\"checkbox\" data-id=\"${r.pages.id}\" checked><span><b>Page ${r.pages.page_number}</b> <small class=\"muted\">${esc(r.pages.batches.name)}</small></span>${r.status==='assigned'?'<span class=\"chip warn\">Not started</span>':''}</label>`).join('')}</div>
+      <p class=\"small sub-w\" id=\"sdw\" hidden></p>
+      <div class=\"row\"><button class=\"btn primary sp\" id=\"go\"></button><button class=\"btn\" id=\"no\">Not yet</button></div></div>`);
+    const boxes=[...m.querySelectorAll('input[data-id]')],all=m.querySelector('#sal'),go=m.querySelector('#go'),wn=m.querySelector('#sdw');
+    const chosen=()=>boxes.filter(b=>b.checked).map(b=>todo.find(r=>r.pages.id===b.dataset.id));
+    const sync=()=>{const c=chosen(),ns=c.filter(r=>r.status==='assigned').length;go.disabled=!c.length;go.textContent=c.length?`Yes, submit ${c.length} page${c.length===1?'':'s'}`:'Choose a page';
+      all.checked=c.length===boxes.length;all.indeterminate=c.length>0&&c.length<boxes.length;wn.hidden=!ns;wn.textContent=ns?`${ns} selected page${ns===1?' has':'s have'} not been started and will be submitted empty.`:''};
+    boxes.forEach(b=>b.onchange=sync);all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked);sync()};sync();
     m.querySelector('#no').onclick=()=>m.close();
-    m.querySelector('#go').onclick=async e=>{const b=e.currentTarget;b.disabled=true;m.dataset.lock=1;let n=0,bad=0,msg='';const q=[...todo];
-      const work=async()=>{for(;;){const r=q.shift();if(!r)return;try{await App.rpc('submit_page',{p_page:r.pages.id});n++}catch(er){bad++;msg=er.message}b.textContent=`Submitting ${n+bad} of ${todo.length}…`}};
+    go.onclick=async()=>{const q=chosen(),N=q.length;if(!N)return;go.disabled=true;m.dataset.lock=1;m.querySelectorAll('input,#no').forEach(x=>x.disabled=true);let n=0,bad=0,msg='';
+      const work=async()=>{for(;;){const r=q.shift();if(!r)return;try{await App.rpc('submit_page',{p_page:r.pages.id});n++}catch(er){bad++;msg=er.message}go.textContent=`Submitting ${n+bad} of ${N}…`}};
       await Promise.all([work(),work(),work()]);m.close();toast(bad?`${n} submitted, ${bad} could not be submitted: ${msg}`:`${n} page${n===1?'':'s'} submitted`,!!bad&&!n);home(me,v,1)}};
 }
 return{home};

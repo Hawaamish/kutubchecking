@@ -10,11 +10,11 @@ async function load(path){
     return URL.createObjectURL(await r.blob())}catch{return sign(3600)}
 }
 /* shortcut list: [icon, button, what it does, key] */
-const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write or draw on the page','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
+const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write with the pen. A finger moves the page and pinches to zoom','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
   ['undo','Undo','Take back the last change','Ctrl+Z'],['redo','Redo','Put it back','Ctrl+Y'],['snap','Snap','Hold the pen still at the end of a stroke to make a neat shape',''],
   ['auto','Auto-note','Open a note as soon as a shape is made',''],['focus','Focus','Dim everything except the lines you are reading','F'],['clean','Clean','Hide your marks and notes to see the plain page','C'],
   ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],
-  ['lock','Lock zoom','Keep the same zoom on every page',''],['check','Submit','Send the page when you have finished',''],['down','Hide','Hide the toolbar. Tap Tools to bring it back','']];
+  ['lock','Lock zoom','Keep the same zoom on every page',''],['move','Finger draws','Off: a finger only moves the page, the pen writes. On: a finger can write too (no stylus)',''],['down','Hide','Hide the toolbar. Tap Tools to bring it back','']];
 const MORE=[['Move while using the pen','Space + drag'],['Previous / next page','[ and ]'],['Previous / next page','Alt + ← →'],['Zoom with the mouse','Ctrl + scroll'],
   ['Zoom to a mark and its note','Double-click'],['Paste a picture into a note','Ctrl+V'],['Unselect a note, close this list','Esc'],['Open or close this list','?']];
 const KBI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M17 14h.01M7 14h.01M10 14h4"/></svg>';
@@ -34,10 +34,10 @@ async function openPage(row,back,nav,swap){
   <div class="lk glass" id="lk" hidden><span id="lt">Submitted. This page is locked.</span><button class="btn" id="rq">Request edit</button></div>
   <div class="tb glass" id="tb"><div class="grp">${btn('mv','move','Move','data-t="hand"')}${btn('pn','pen','Pen','data-t="pen"')}${btn('er','erase','Eraser','data-t="er"')}</div><i></i>
   <div class="grp">${btn('un','undo','Undo')}${btn('re','redo','Redo')}</div><i></i>
-  <div class="grp">${btn('sn','snap','Snap','','on')}${btn('au','auto','Auto-note')}</div><i></i>
+  <div class="grp">${btn('sn','snap','Snap','','on')}${btn('au','auto','Auto-note')}${btn('fd','move','Finger draws')}</div><i></i>
   <div class="grp">${btn('fc','focus','Focus')}${btn('cl','clean','Clean')}${btn('th','theme','Night')}</div><i></i>
   <div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i>
-  <div class="grp">${btn('sb','check','Submit','','sbm')}<button class="ib2" id="ks" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" aria-expanded="false">${KBI}<small>Shortcuts</small></button>${btn('hd','down','Hide')}</div></div>
+  <div class="grp"><button class="ib2" id="ks" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" aria-expanded="false">${KBI}<small>Shortcuts</small></button>${btn('hd','down','Hide')}</div></div>
   <aside class="rp ksp glass" id="kp" aria-label="Buttons and shortcuts" hidden></aside>
   <button class="ib2 tbt glass" id="tt" hidden title="Show tools" aria-label="Show tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="${'M4 7h16M4 12h16M4 17h16'}"/></svg><small>Tools</small></button>`;
   if(swap){el.style.cssText='visibility:hidden;animation:none'}
@@ -45,7 +45,12 @@ async function openPage(row,back,nav,swap){
   const $=s=>el.querySelector(s),stg=$('#stg'),wd=$('#wd'),pi=$('#pi'),cds=new Map(),ptrs=new Map();
   let g=null,pinch=null,chipEl=null,space=false,hi=false,tm={},fns={},idleT=0,rt=null;const rl=$('#rl'),t0=Date.now(),tmr=setInterval(()=>{$('#tm').textContent=Math.floor((Date.now()-t0)/6e4)+' min'},20000);
   const px=p=>[MG+p[0]*V.W,MT+p[1]*V.W],un=p=>[(p[0]-MG)/V.W,(p[1]-MT)/V.W],r4=n=>Math.round(n*1e4)/1e4;
-  const wp=e=>{const r=stg.getBoundingClientRect();return[(e.clientX-r.left-V.tx)/V.s,(e.clientY-r.top-V.ty)/V.s]};
+  /* world position of a pointer, measured from the page element itself: still right if the stage was scrolled by a focused note or the page is mid-animation */
+  const wp=e=>{const r=wd.getBoundingClientRect();return[(e.clientX-r.left)/V.s,(e.clientY-r.top)/V.s]};
+  /* a running zoom animation or a browser scroll must never move the page under the pen */
+  const stopAnim=()=>{if(!wd.classList.contains('anim'))return;try{const m=new DOMMatrix(getComputedStyle(wd).transform);V.tx=m.e;V.ty=m.f;V.s=m.a}catch{}
+    wd.classList.remove('anim');wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;$('#pc').textContent=Math.round(V.s*100)+'%'};
+  const noScroll=n=>n.addEventListener('scroll',()=>{if(n.scrollLeft||n.scrollTop){n.scrollLeft=0;n.scrollTop=0}});
   const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const status=(t,bad)=>{$('#sa').textContent=t;$('#sa').style.color=bad?'var(--bad)':''};
   const track=p=>{status('Saving…');return p.then(x=>{status('Saved');return x},e=>{status('Not saved',1);toast(e.message,1);throw e})};
@@ -136,7 +141,7 @@ async function openPage(row,back,nav,swap){
         t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
         c.onFiles=()=>fileList(box.querySelector('.fl'),c);c.onFiles();
         if(ed){box.querySelector('.dl2').onclick=async()=>{await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input');box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
-        setTimeout(()=>t.focus(),60)}})}
+        setTimeout(()=>t.focus({preventScroll:true}),60)}})}
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&!c.del)){e.classList.add('leave');cds.delete(id);setTimeout(()=>e.remove(),230)}
     const items=V.co.filter(c=>!c.del).map(c=>({c,m:V.marks.find(m=>m.id===c.mark_id)})).filter(x=>x.m).map(x=>({...x,e:cardEl(x.c)}));
@@ -167,10 +172,17 @@ async function openPage(row,back,nav,swap){
       availH=r.height-(App.compact()?150:130),fitS=Math.min(r.width/(x1-x0),availH/(y1-y0),1.4),s=V.s>fitS?fitS:(App.compact()&&V.s<.6?Math.min(fitS,.8):V.s);
     const sx0=V.tx+x0*s,sx1=V.tx+x1*s,sy0=V.ty+y0*s,sy1=V.ty+y1*s;if(s===V.s&&sx0>=0&&sx1<=r.width&&sy0>=0&&sy1<=availH+60)return;
     V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=availH/2+8-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430)}
-  function focus(c,fresh){select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();const r=e.getBoundingClientRect(),s=stg.getBoundingClientRect();
-    frame(c);
+  /* opening a note zooms the page to 90-100% on that note (and its mark when both fit), on computer and phone, even if zoom is locked */
+  function focusCard(c,e){const m=V.marks.find(x=>x.id===c.mark_id);if(!m||!e)return;const r=stg.getBoundingClientRect(),top=62,bot=App.compact()?20:110,availH=r.height-top-bot,pad=24,
+      cw=e.offsetWidth||Geo.CW,ch=e.offsetHeight||160,s=Math.max(.9,Math.min(1,(r.width-24)/cw,availH/ch)),
+      b=bb(m),box=[Math.min(b[0],e.offsetLeft),Math.min(b[1],e.offsetTop),Math.max(b[0]+b[2],e.offsetLeft+cw),Math.max(b[1]+b[3],e.offsetTop+ch)],
+      both=(box[2]-box[0]+2*pad)*s<=r.width&&(box[3]-box[1]+2*pad)*s<=availH,
+      cx=both?(box[0]+box[2])/2:e.offsetLeft+cw/2,cy=both?(box[1]+box[3])/2:e.offsetTop+ch/2,lock=V.zl;
+    V.zl=false;V.s=s;V.tx=r.width/2-cx*s;V.ty=top+availH/2-cy*s;wd.classList.add('anim');setT();clearTimeout(V.anT);V.anT=setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
+  function focus(c,fresh){select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();
+    focusCard(c,e);
     if(App.compact())return bubbleFor(c,e);
-    e.querySelector('textarea').focus()}
+    e.querySelector('textarea').focus({preventScroll:true})}
   async function mkCallout(m,sideOv){if(V.locked)return;const ex=V.co.find(c=>c.mark_id===m.id&&!c.del);if(ex)return focus(ex,0);
     const row={id:uid(),page_id:pg.id,author_id:me.id,mark_id:m.id,number:Math.max(0,...V.co.map(c=>c.number||0))+1,side:sideOv||Geo.autoSide(m,V.W,V.H),body:{text:'',files:[]},body_text:'',dir:'auto'};
     const c={...row};V.co.push(c);render();focus(c,1);hPush({undo:()=>setDel('callouts',c,true),redo:()=>setDel('callouts',c,false)});
@@ -196,29 +208,44 @@ async function openPage(row,back,nav,swap){
   function commit(s){const row={id:uid(),page_id:pg.id,author_id:me.id,kind:s.kind,geometry:s.geo},m={...row};V.marks.push(m);V.pop=m.id;
     m.p=track(ok(sb.from('marks').insert(row)));hPush({undo:()=>setDel('marks',m,true),redo:()=>setDel('marks',m,false)});m.p.catch(()=>{m.del=true;render()});render();return m}
   const arm=()=>{const gg=g;clearTimeout(gg.h);if(V.snap&&gg.pts.length>8)gg.h=setTimeout(()=>{if(g!==gg)return;const s=recog(gg.pts.filter(inPage));if(s){gg.shape=s;liveDraw()}},420)};
+  /* Pen writes, finger moves. pointerType tells them apart: 'pen' draws, 'touch' pans (two fingers pinch), 'mouse' follows the selected tool.
+     While the pen is down, or just after it lifts, touches are treated as a resting palm and ignored. */
+  let penId=null,penAt=0;
+  const touches=()=>[...ptrs.values()].filter(p=>p[2]==='touch');
   stg.onpointerdown=e=>{
-    if(e.target.closest('.chip2'))return;clearChip();
-    stg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
-    if(ptrs.size===2){clearTimeout(g?.h);g=null;liveDraw();const[a,b]=[...ptrs.values()];pinch={d:D(a,b),s:V.s,tx:V.tx,ty:V.ty,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2};return}
-    if(V.tool==='hand'||V.locked||e.button===1||space||el.classList.contains('clean')){g={m:'pan',x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,moved:0};return}
-    if(V.tool==='pen'){const w=wp(e);if(!inPage(w)){select(null);return}g={m:'pen',pts:[w],inside:1}}else if(V.tool==='er'){g={m:'er',b:{ink:[],marks:[],co:[]}};erase(wp(e),g.b)}};
+    if(e.target.closest('.chip2'))return;
+    const pen=e.pointerType==='pen',touch=e.pointerType==='touch';
+    if(touch&&(penId!==null||performance.now()-penAt<300))return;
+    stopAnim();
+    if(pen){penId=e.pointerId;[...ptrs].forEach(([id,q])=>{if(q[2]==='touch')ptrs.delete(id)});pinch=null;if(g&&g.m==='pan'&&g.fing){g=null}}
+    clearChip();
+    try{stg.setPointerCapture(e.pointerId)}catch{}ptrs.set(e.pointerId,[e.clientX,e.clientY,e.pointerType]);
+    if(touch&&touches().length===2){clearTimeout(g?.h);g=null;liveDraw();const[a,b]=touches();pinch={d:D(a,b)||1,s:V.s,tx:V.tx,ty:V.ty,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2};return}
+    if(touch&&touches().length>2)return;
+    const canDraw=pen||e.pointerType==='mouse'||(touch&&V.fd);
+    if(!canDraw||V.tool==='hand'||V.locked||(e.pointerType==='mouse'&&e.button===1)||space||el.classList.contains('clean')){g={m:'pan',x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,moved:0,fing:touch};return}
+    if(V.tool==='pen'){const w=wp(e);if(!inPage(w)){select(null);return}g={m:'pen',pts:[w],id:e.pointerId}}else if(V.tool==='er'){g={m:'er',b:{ink:[],marks:[],co:[]},id:e.pointerId};erase(wp(e),g.b)}};
   stg.onpointermove=e=>{
-    if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()],r=stg.getBoundingClientRect(),n=Math.min(6,Math.max(.1,pinch.s*D(a,b)/pinch.d)),k=n/pinch.s;
+    if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY,e.pointerType]);
+    const T=touches();
+    if(pinch&&T.length===2){const[a,b]=T,r=stg.getBoundingClientRect(),n=Math.min(6,Math.max(.1,pinch.s*D(a,b)/pinch.d)),k=n/pinch.s;
       V.tx=(a[0]+b[0])/2-r.left-(pinch.cx-r.left-pinch.tx)*k;V.ty=(a[1]+b[1])/2-r.top-(pinch.cy-r.top-pinch.ty)*k;V.s=n;setT();return}
-    if(!g)return;
+    if(!g||(g.id!=null&&g.id!==e.pointerId))return;
     if(g.m==='pan'){V.tx=g.tx+e.clientX-g.x;V.ty=g.ty+e.clientY-g.y;g.moved=Math.hypot(e.clientX-g.x,e.clientY-g.y);setT()}
-    else if(g.m==='pen'&&!g.shape){const w=wp(e);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);liveDraw();arm()}}
+    else if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
+      const L=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of(L.length?L:[e])){const w=wp(c);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w)}}liveDraw();arm()}
     else if(g.m==='er')erase(wp(e),g.b)};
   /* finishing a pen stroke: a recognised shape becomes a mark, anything else stays as ink */
   function finishPen(x){const P=x.pts.filter(inPage),ink=()=>{if(P.length>1){const st=P.map(p=>un(p).map(r4));V.ink.push(st);later('ink',saveInk);draw();hPush({undo:()=>{V.ink=V.ink.filter(s=>s!==st);later('ink',saveInk);draw()},redo:()=>{V.ink.push(st);later('ink',saveInk);draw()}})}};
     if(x.shape){const m=commit(x.shape);V.auto?mkCallout(m):chip(m)}else ink()}
   stg.onpointerup=stg.onpointercancel=e=>{
-    ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;const x=g;if(!x)return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';
+    if(!ptrs.delete(e.pointerId))return;if(e.pointerId===penId){penId=null;penAt=performance.now()}
+    if(touches().length<2)pinch=null;const x=g;if(!x||(x.id!=null&&x.id!==e.pointerId))return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';
     if(x.m==='pan'&&x.moved<4){const w=wp(e),m=V.marks.find(m=>!m.del&&outl(m).some(q=>D(q,w)<16/V.s));if(m){const open=()=>{if(V.locked){const c=V.co.find(c=>c.mark_id===m.id&&!c.del);c&&(App.compact()?focus(c):select(c.id))}else mkCallout(m)};
       clearTimeout(V.tap);App.compact()?V.tap=setTimeout(open,300):open()}else select(null)}
     else if(x.m==='er'){if(x.b.ink.length||x.b.marks.length)hPush(eraseEntry(x.b))}
-    else if(x.m==='pen')finishPen(x)};
+    else if(x.m==='pen'&&e.type==='pointerup')finishPen(x)};
+  stg.onlostpointercapture=e=>{ptrs.delete(e.pointerId)};
   /* Space bar: hold it and drag to move around the page, even with the pen on (also while a stroke is in progress) */
   const isSp=e=>e.code==='Space'||e.key===' ';
   /* shortcut list: opens by itself the first time, afterwards from the Shortcuts button or the ? key */
@@ -243,6 +270,8 @@ async function openPage(row,back,nav,swap){
   el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tool(b.dataset.t));
   $('#sn').onclick=e=>e.currentTarget.classList.toggle('on',V.snap=!V.snap);$('#au').onclick=e=>e.currentTarget.classList.toggle('on',V.auto=!V.auto);
   $('#sn').classList.add('on');
+  try{V.fd=localStorage.getItem('rs.fd')==='1'}catch{}$('#fd').classList.toggle('on',!!V.fd);
+  $('#fd').onclick=e=>{V.fd=!V.fd;e.currentTarget.classList.toggle('on',V.fd);try{localStorage.setItem('rs.fd',V.fd?'1':'0')}catch{}toast(V.fd?'Finger can write now':'Finger moves the page, pen writes')};
   const wake=()=>{};
   stg.addEventListener('pointermove',e=>{if(el.classList.contains('focus')){const w=wp(e);rl.style.setProperty('--y',(w[1]-MT)+'px');rl.style.setProperty('--h',Math.max(36,80/V.s)+'px')}});
   $('#hd').onclick=()=>{$('#tb').hidden=true;$('#tt').hidden=false};$('#tt').onclick=()=>{$('#tb').hidden=false;$('#tt').hidden=true};
@@ -258,12 +287,10 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   const reLocked=()=>!row.history&&row.locked&&row.status!=='submitted';
   function lockUI(pend){const rd=row.history||reLocked();
     $('#stt').textContent=row.history?'Previous page':reLocked()?'Locked':V.locked?'Submitted':LAB[row.status==='assigned'?'draft':row.status]||'In progress';
-    $('#lk').hidden=!V.locked;$('#sb').hidden=V.locked;$('#rq').hidden=rd;$('#rq').disabled=pend;
+    $('#lk').hidden=!V.locked;$('#rq').hidden=rd;$('#rq').disabled=pend;
     $('#lt').textContent=row.history?'Earlier work, kept for reading. It is locked and can no longer be changed.':reLocked()?'This page was given back to you. It stays locked until your admin opens it.':pend?'Edit request sent. Your admin will reopen the page if approved.':'Submitted. This page is locked.';
     const dc=$('#dc'),di=row.due_date&&!row.history?Due.info(row.due_date,!V.locked||reLocked()):null;dc.hidden=!di;if(di){dc.textContent=di.label;dc.className='chip due tx '+di.cls}
-    if(V.locked){H.u=[];H.r=[]}hUpd();el.querySelectorAll('#pn,#er,#sn,#au').forEach(b=>b.disabled=V.locked);el.querySelectorAll('.at,.dl,.sdg').forEach(b=>b.hidden=V.locked);tool(V.locked?'hand':'pen');cds.forEach(e=>e.querySelector('textarea').readOnly=V.locked)}
-  let armed=0;$('#sb').onclick=async e=>{const b=e.currentTarget;if(!armed){armed=1;b.textContent='Tap again to submit';setTimeout(()=>{armed=0;b.textContent='Submit page'},4000);return}
-    try{await flush();await rpc('submit_page',{p_page:pg.id});V.locked=true;row.status='submitted';lockUI(false);toast('Page submitted')}catch(er){toast(er.message,1)}};
+    if(V.locked){H.u=[];H.r=[]}hUpd();el.querySelectorAll('#pn,#er,#sn,#au,#fd').forEach(b=>b.disabled=V.locked);el.querySelectorAll('.at,.dl,.sdg').forEach(b=>b.hidden=V.locked);tool(V.locked?'hand':'pen');cds.forEach(e=>e.querySelector('textarea').readOnly=V.locked)}
   $('#rq').onclick=async()=>{try{await rpc('request_edit',{p_page:pg.id});lockUI(true)}catch(er){toast(er.message,1)}};
   const ov=App.overlay(el,async sw=>{clearInterval(tmr);removeEventListener('resize',onRs);removeEventListener('blur',spaceOff);rt&&sb.removeChannel(rt);document.querySelectorAll('.bub [data-x]').forEach(b=>b.click());document.removeEventListener('keydown',kd);document.removeEventListener('keyup',ku);try{await flush()}catch{}if(!sw)back()},{replace:!!swap});
   const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
@@ -273,7 +300,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   if(idx>=0){$('#ps').textContent=`${idx+1} / ${nav.length}`;$('#pv').disabled=idx<=0;$('#nx').disabled=idx>=nav.length-1;$('#pv').onclick=()=>step(-1);$('#nx').onclick=()=>step(1)}
   else el.querySelectorAll('#pv,#nx').forEach(b=>b.hidden=true);
   new ResizeObserver(()=>layout()).observe(wd);
-  const onRs=()=>{el.classList.toggle('compact',App.compact());if(!V.zl)fit();layout()};addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
+  let rw=innerWidth;const onRs=()=>{el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub'))fit()}layout()};addEventListener('resize',onRs);noScroll(stg);noScroll(el);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
   /* ----- load ----- */
   const f=(t,s)=>sb.from(t).select(s).eq('page_id',pg.id).eq('author_id',me.id);
