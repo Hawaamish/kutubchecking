@@ -224,7 +224,7 @@ async function openPage(row,back,nav,swap){
     if(touch&&touches().length>2)return;
     const canDraw=pen||e.pointerType==='mouse'||(touch&&V.fd);
     if(!canDraw||V.tool==='hand'||V.locked||(e.pointerType==='mouse'&&e.button===1)||space||el.classList.contains('clean')){g={m:'pan',x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,moved:0,fing:touch};return}
-    if(V.tool==='pen'){const w=wp(e);if(!inPage(w)){select(null);return}g={m:'pen',pts:[w],id:e.pointerId}}else if(V.tool==='er'){g={m:'er',b:{ink:[],marks:[],co:[]},id:e.pointerId};erase(wp(e),g.b)}};
+    if(V.tool==='pen'){const w=wp(e);if(!inPage(w)){select(null);return}g={m:'pen',pts:[w],id:e.pointerId,hold:w,drawn:1}}else if(V.tool==='er'){g={m:'er',b:{ink:[],marks:[],co:[]},id:e.pointerId};erase(wp(e),g.b)}};
   stg.onpointermove=e=>{
     if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY,e.pointerType]);
     const T=touches();
@@ -233,7 +233,9 @@ async function openPage(row,back,nav,swap){
     if(!g||(g.id!=null&&g.id!==e.pointerId))return;
     if(g.m==='pan'){V.tx=g.tx+e.clientX-g.x;V.ty=g.ty+e.clientY-g.y;g.moved=Math.hypot(e.clientX-g.x,e.clientY-g.y);setT()}
     else if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
-      const L=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of(L.length?L:[e])){const w=wp(c);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w)}}liveDraw();arm()}
+      const L=e.getCoalescedEvents?e.getCoalescedEvents():[];let mv=false;for(const c of(L.length?L:[e])){const w=wp(c);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);if(D(w,g.hold)>3.5/V.s){g.hold=w;mv=true}}}
+      /* a resting pen keeps sending tiny pressure/tilt events: only real movement restarts the hold-to-snap timer */
+      if(mv){liveDraw();arm()}else if(g.pts.length!==g.drawn){liveDraw()}g.drawn=g.pts.length}
     else if(g.m==='er')erase(wp(e),g.b)};
   /* finishing a pen stroke: a recognised shape becomes a mark, anything else stays as ink */
   function finishPen(x){const P=x.pts.filter(inPage),ink=()=>{if(P.length>1){const st=P.map(p=>un(p).map(r4));V.ink.push(st);later('ink',saveInk);draw();hPush({undo:()=>{V.ink=V.ink.filter(s=>s!==st);later('ink',saveInk);draw()},redo:()=>{V.ink.push(st);later('ink',saveInk);draw()}})}};
