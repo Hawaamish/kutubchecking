@@ -67,13 +67,24 @@ async function openPage(row,back,nav,swap){
     else if(m.kind==='box')for(let i=0;i<=n;i++){const t=i/n;o.push([x+w*t,y],[x+w*t,y+h],[x,y+h*t],[x+w,y+h*t])}
     else{const g=m.geometry,a=px([g.x1,g.y1]),b=px([g.x2,g.y2]);for(let i=0;i<=n;i++)o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n])}
     return o}
+  /* Square or circle: which outline does the whole stroke follow more closely? Points are spaced evenly first, so
+     slowing down at corners (or holding still to snap) does not skew the result, and a slightly tilted shape is straightened. */
+  function fitShape(P,L){
+    const Q=[],step=L/72;let need=0;
+    for(let i=1;i<P.length;i++){const p=P[i-1],q=P[i],d=D(p,q);let at=need;for(;at<d;at+=step)Q.push([p[0]+(q[0]-p[0])*at/d,p[1]+(q[1]-p[1])*at/d]);need=at-d}
+    let box=1e9,round=1e9,B,E;
+    for(let deg=-20;deg<=20;deg+=4){const t=deg*Math.PI/180,cs=Math.cos(t),sn=Math.sin(t),R=Q.map(([x,y])=>[x*cs+y*sn,y*cs-x*sn]),
+      X=R.map(p=>p[0]),Y=R.map(p=>p[1]),ax=Math.min(...X),bx=Math.max(...X),ay=Math.min(...Y),by=Math.max(...Y),mx=(ax+bx)/2,my=(ay+by)/2,w=bx-ax||1,h=by-ay||1;
+      let eb=0,er=0;R.forEach(([x,y])=>{const u=(x-mx)*2/w,v=(y-my)*2/h;eb+=Math.abs(Math.max(Math.abs(u),Math.abs(v))-1);er+=Math.abs(Math.hypot(u,v)-1)});
+      const at={cx:mx*cs-my*sn,cy:mx*sn+my*cs,w,h};
+      if(eb<box){box=eb;B=at}if(er<round){round=er;E=at}}
+    return box<round?{...B,box:true}:{...E,box:false}}
   function recog(P){
     const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=x1-x0,h=y1-y0,a=P[0],b=P.at(-1);
     if(Math.max(w,h)<14)return null;let L=0;for(let i=1;i<P.length;i++)L+=D(P[i-1],P[i]);
-    if(Math.min(w,h)>14&&D(a,b)<.3*Math.max(w,h)){
-      const hits=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].filter(c=>P.some(p=>D(p,c)<.14*Math.min(w,h))).length;
-      const c=un([x0+w/2,y0+h/2]),t=un([x0,y0]);
-      return hits>=3?{kind:'box',geo:{x:r4(t[0]),y:r4(t[1]),w:r4(w/V.W),h:r4(h/V.W)}}:{kind:'circle',geo:{cx:r4(c[0]),cy:r4(c[1]),rx:r4(w/2/V.W),ry:r4(h/2/V.W)}}}
+    if(Math.min(w,h)>14&&D(a,b)<.35*Math.max(w,h)){
+      const f=fitShape(P,L),c=un([f.cx,f.cy]),t=un([f.cx-f.w/2,f.cy-f.h/2]);
+      return f.box?{kind:'box',geo:{x:r4(t[0]),y:r4(t[1]),w:r4(f.w/V.W),h:r4(f.h/V.W)}}:{kind:'circle',geo:{cx:r4(c[0]),cy:r4(c[1]),rx:r4(f.w/2/V.W),ry:r4(f.h/2/V.W)}}}
     if(L>30&&D(a,b)/L>.8){
       if(Math.abs(b[1]-a[1])<.3*Math.abs(b[0]-a[0])){const ym=ys.reduce((s,v)=>s+v,0)/ys.length,p1=un([x0,ym]),p2=un([x1,ym]);return{kind:'underline',geo:{x1:r4(p1[0]),y1:r4(p1[1]),x2:r4(p2[0]),y2:r4(p2[1])}}}
       const p1=un(a),p2=un(b);return{kind:'line',geo:{x1:r4(p1[0]),y1:r4(p1[1]),x2:r4(p2[0]),y2:r4(p2[1])}}}
@@ -270,6 +281,10 @@ async function openPage(row,back,nav,swap){
   /* ----- toolbar / state ----- */
   function tool(t){if(V.locked||el.classList.contains('clean'))t='hand';V.tool=t;stg.className='stg '+(t==='hand'?'hand':t==='er'?'er':'');el.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
   el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>tool(b.dataset.t));
+  /* pens and fingers have no mouse cursor, so show the eraser's reach as a ring under them while rubbing */
+  const ring=document.createElement('div');ring.style.cssText='position:fixed;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;border:1.5px solid #000;box-shadow:inset 0 0 0 1px #fff;border-radius:50%;background:#fff5;pointer-events:none;z-index:50;display:none';el.append(ring);
+  const showRing=e=>{const on=g?.m==='er'&&g.id===e.pointerId&&e.pointerType!=='mouse';if(on){ring.style.display='block';ring.style.transform=`translate(${e.clientX}px,${e.clientY}px)`}else if(!g||g.m!=='er')ring.style.display='none'};
+  ['pointerdown','pointermove','pointerup','pointercancel'].forEach(t=>stg.addEventListener(t,showRing));
   $('#sn').onclick=e=>e.currentTarget.classList.toggle('on',V.snap=!V.snap);$('#au').onclick=e=>e.currentTarget.classList.toggle('on',V.auto=!V.auto);
   $('#sn').classList.add('on');
   try{V.fd=localStorage.getItem('rs.fd')==='1'}catch{}$('#fd').classList.toggle('on',!!V.fd);
