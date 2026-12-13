@@ -15,7 +15,12 @@ const IC={move:'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-
 const icon=(k,s=18)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[k]}"/></svg>`;
 const btn=(id,k,label,x='',cls='')=>`<button class="ib2 ${cls}" id="${id}" ${x} title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${IC[k]}"/></svg><small>${label}</small></button>`;
 const ago=t=>{if(!t)return'';const s=(Date.now()-new Date(t))/1e3;return s<60?'just now':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'})};
-const App={compact:()=>innerWidth<1000,sb,$,esc,toast,rpc,btn,icon,ago,cfg:null,me:null,beforeReload:async()=>{}};
+const App={compact:()=>innerWidth<1000,sb,$,esc,toast,rpc,btn,icon,ago,cfg:null,me:null,beforeReload:async()=>{const c=App.cur;if(!c||!document.querySelector('.vw'))return;
+  try{c.flush&&await c.flush()}catch{}
+  try{sessionStorage.setItem('rs.resume',JSON.stringify({u:App.me.id,id:c.id,s:c.V.s,tx:c.V.tx,ty:c.V.ty}))}catch{}}};
+/* where you were before a safe refresh */
+App.peek=()=>{try{const r=JSON.parse(sessionStorage.getItem('rs.resume'));return r&&r.u===App.me?.id?r:null}catch{return null}};
+App.take=id=>{const r=App.peek();if(!r||r.id!==id)return null;sessionStorage.removeItem('rs.resume');return r};
 let uid=null,chan=null,verChan=null,baseVer=null,verUid=null,nch=null;
 /* A text box takes the direction of its first strong letter, so Arabic types right-to-left and the caret sits on the right side.
    Tags (@name) are skipped. Extra elements (the coloured mirror behind a reply box) follow the same direction. */
@@ -108,6 +113,7 @@ async function route0(){
   App.me=me;document.body.classList.toggle('zen',me.role==='researcher');
   if(me.role==='researcher'&&typeof R!=='undefined')R.initTheme();
   shell(me);App.notify.start(me);watchVersion(me);watchNotes(me);open(me,$('#view'));
+  const back=App.peek();if(back&&me.role!=='researcher')Review.open(back.id);
   if(me.must_change_password&&!$('.mdl'))pwModal('Choose your own password',true);
 }
 App.boot=cfg=>{App.cfg=cfg;

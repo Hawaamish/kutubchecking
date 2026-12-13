@@ -224,6 +224,7 @@ async function open(id,opts={}){
   people();layout();fit();
   /* a locked zoom stays the same on every page */
   {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;zs=z;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
+  {const k=App.take(id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id,V}}
   if(opts.cid)goTo(opts.cid);
 }
 return{home,grid,open,dueMap};

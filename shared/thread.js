@@ -44,6 +44,10 @@ function mount(host,c,ctx){
     <div class="row"><button type="button" class="btn tgb" title="Tag a teammate" aria-label="Tag a teammate">@</button><button type="button" class="btn at3">Attach</button><input type="file" hidden accept="image/*,application/pdf"><span class="sp"></span><span class="muted small hint">Ctrl+Enter to send</span><button class="btn primary send">Send</button></div></div>`;
   const q=s=>host.querySelector(s),ta=q('textarea');
   ctl=Mention.attach(ta,q('.mir'),{team:ctx.team});
+  /* an unsent reply survives a refresh */
+  const dk='rs.draft.'+me.id+'.'+c.id;try{ta.value=sessionStorage.getItem(dk)||''}catch{}
+  if(ta.value)setTimeout(()=>ta.dispatchEvent(new Event('input')));
+  ta.addEventListener('input',()=>{try{ta.value?sessionStorage.setItem(dk,ta.value):sessionStorage.removeItem(dk)}catch{}});
   /* header: status, assignee, resolve */
   let hsig='';
   const head=()=>{const team=ctx.team(),done=c.status==='resolved';host.classList.toggle('is-resolved',done);const sg=[c.status,c.assigned_to,team.map(p=>p.id+(p.full_name||p.email)).join('|')].join('~');if(sg===hsig)return;hsig=sg;q('.tr-h').innerHTML=`<span class="chip st-${esc(c.status)}">${done?tick(13)+' ':''}${esc(stText[c.status]||c.status)}</span><select class="asg" title="Assign"><option value="">Unassigned</option>${team.map(p=>`<option value="${p.id}" ${p.id===c.assigned_to?'selected':''}>${esc(p.full_name||p.email)}</option>`).join('')}</select><button class="btn rs">${done?'Reopen':'Resolve'}</button>`;
@@ -87,7 +91,7 @@ function mount(host,c,ctx){
     const{data,error}=await sb.from('messages').insert(row).select('id').single();if(error){sb2.disabled=false;return toast(error.message,1)}
     if(pend.length){const{error:ae}=await sb.from('attachments').insert(pend.map(f=>({message_id:data.id,owner_id:me.id,storage_path:f.p,name:f.n,mime:f.m,size_bytes:f.size})));if(ae)toast('Reply sent, but attachment records could not be saved: '+ae.message,1)}
     pend=[];pf();ctl.clear();if(c.status==='open')c.status='in_discussion';sb2.disabled=false;await refresh('Reply sent, but the thread');keep&&ta.focus({preventScroll:true})};
-  q('.send').onclick=send;['.send','.tgb','.at3'].forEach(s=>q(s).addEventListener('mousedown',e=>e.preventDefault()));ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send()}});
+  const post=async()=>{await send();if(!ta.value)sessionStorage.removeItem(dk)};q('.send').onclick=post;['.send','.tgb','.at3'].forEach(s=>q(s).addEventListener('mousedown',e=>e.preventDefault()));ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();post()}});
   c.rf.add(draw);draw();if(!c.msgs)load(c).then(changed).catch(e=>toast('Could not load replies: '+e.message,1));
 }
 return{mount,load,chips,strip,tick,upload,ago,stText};

@@ -1,99 +1,115 @@
-/* Researcher home: the pages assigned to you now, the due-date calendar, "Submit all", and earlier pages kept for reading */
-const Researcher=(()=>{
-const{sb,esc,toast,icon}=App,LAB={assigned:'Not started',draft:'In progress',submitted:'Submitted',reopened:'Editing again'};
-const SEL='pages(id,page_number,thumb_path,normal_path,zoom_path,batches(name))';
-let hf=null,tmr=0;
-const label=r=>r.locked&&r.status!=='submitted'?'Locked':LAB[r.status]||r.status;
-async function load(me){
-  let r=await sb.from('researcher_assignments').select('status,due_date,locked,'+SEL).eq('researcher_id',me.id);
-  /* before the database update 2 is run these columns do not exist yet */
-  if(r.error&&/due_date|locked|column/i.test(r.error.message))r=await sb.from('researcher_assignments').select('status,'+SEL).eq('researcher_id',me.id);
-  if(r.error)throw r.error;
-  const rows=(r.data||[]).filter(x=>x.pages).sort((a,b)=>a.pages.batches.name.localeCompare(b.pages.batches.name)||a.pages.page_number-b.pages.page_number);
-  let prev=[];const h=await sb.from('researcher_assignment_history').select('prev_status,'+SEL).eq('researcher_id',me.id);
-  if(!h.error)prev=(h.data||[]).filter(x=>x.pages).map(x=>({status:x.prev_status||'submitted',history:true,locked:true,pages:x.pages}))
-    .sort((a,b)=>a.pages.batches.name.localeCompare(b.pages.batches.name)||a.pages.page_number-b.pages.page_number);
-  return{rows,prev}}
-const pending=r=>r.status!=='submitted'&&!r.locked;
-/* floating feedback button: the message goes to the admin inbox. The draft is kept if the box is closed before sending. */
-let draft={kind:'suggestion',text:''};
-const FBI='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5zM8 9h8M8 12h5"/></svg>';
-function feedback(){
-  const m=App.modal(`<form class="list"><h2>Send feedback to admin</h2>
-    <label class="small muted">About<select id="fk">${[['suggestion','Suggestion'],['problem','Problem'],['question','Question'],['other','Other']].map(([k,l])=>`<option value="${k}" ${k===draft.kind?'selected':''}>${l}</option>`).join('')}</select></label>
-    <textarea id="ft" rows="5" maxlength="2000" required placeholder="Write your feedback here" aria-label="Your feedback"></textarea>
-    <div class="row"><button class="btn primary sp" id="fs">Send feedback</button><button type="button" class="btn" id="fx">Cancel</button></div></form>`,'fbm');
-  const k=m.querySelector('#fk'),t=m.querySelector('#ft');t.value=draft.text;App.bidi(t);
-  k.onchange=()=>draft.kind=k.value;t.oninput=()=>draft.text=t.value;m.querySelector('#fx').onclick=()=>m.close();
-  m.querySelector('form').onsubmit=async e=>{e.preventDefault();const message=t.value.trim();if(!message)return toast('Write your feedback first',1);
-    const b=m.querySelector('#fs');b.disabled=true;
-    const{error}=await sb.from('feedback').insert({category:k.value,message});
-    if(error){b.disabled=false;return toast('Feedback not sent: '+error.message,1)}
-    draft={kind:'suggestion',text:''};m.close();toast('Feedback sent to your admin')}}
-function fab(v){const b=document.createElement('button');b.type='button';b.className='fab';b.title='Send feedback';b.setAttribute('aria-label','Send feedback');b.innerHTML=FBI;b.onclick=feedback;v.append(b)}
-async function home(me,v,again){
-  if(!again){document.removeEventListener('rs-notify',hf);hf=e=>{if(!v.isConnected)return document.removeEventListener('rs-notify',hf);if(/^(edit_|pages_|remind|due)/.test(e.detail.kind)&&!document.querySelector('.vw'))home(me,v,1)};document.addEventListener('rs-notify',hf)}
-  clearInterval(tmr);
-  v.innerHTML='<div class="empty">Loading your pages…</div>';
-  let rows,prev;try{({rows,prev}=await load(me))}catch(e){return toast(e.message,1)}
-  if(!rows.length&&!prev.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet. Your admin will assign some.</div>';fab(v);return}
-  const by={};rows.forEach(r=>(by[r.pages.batches.name]??=[]).push(r));
-  const total=rows.length,done=rows.filter(r=>r.status==='submitted').length,todo=rows.filter(pending),notStarted=todo.filter(r=>r.status==='assigned').length;
-  const dueMap=new Map();rows.forEach(r=>{if(!r.due_date)return;const k=r.due_date.slice(0,10),d=dueMap.get(k)||{date:k,total:0,open:0};d.total++;if(pending(r))d.open++;dueMap.set(k,d)});
-  const card=r=>{const i=r.due_date&&Due.info(r.due_date,pending(r));
-    return`<div class="glass pc2 ${r.locked&&r.status!=='submitted'?'lockd':''}" data-id="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${r.locked&&r.status!=='submitted'?icon('lock',12)+' ':''}${label(r)}</span></div>${i?`<div class="small duel ${i.cls}">${icon('calendar',12)} ${esc(i.label)}</div>`:''}</div>`};
-  v.innerHTML=`<section class="rh"><div class="glass card rh-sum"><h2>Hello, ${esc((me.full_name||me.email||'').split(' ')[0])}</h2>
-    <div class="rh-stats"><span><b>${total}</b>pages</span><span><b>${done}</b>submitted</span><span><b>${todo.length}</b>to do</span></div>
-    <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
-</div>
-    <div class="glass card rh-cal"><div class="row"><b class="sp">${icon('calendar',16)} Due dates</b>${dueMap.size?'':'<span class="muted small">None set yet</span>'}</div><div id="cal"></div></div></section>
-    <div id="duebn"></div><div id="dayl"></div>
-    ${Object.entries(by).map(([b,L])=>`<h2>${esc(b)}</h2><div class="pg" style="margin-bottom:1.5rem">${L.map(card).join('')}</div>`).join('')}
-    <section class="glass card sub-panel ${todo.length?'':'alldone'}" id="subp" aria-label="Submit your work"><div class="sub-h"><span class="sub-i">${icon('check',24)}</span><div><h2>${todo.length?'Ready to submit?':'All pages submitted'}</h2><p class="muted small">${todo.length?`${done} of ${total} pages submitted so far.`:total?'Nothing left to send. Well done.':''}</p></div></div>
-      <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
-      <div class="sub-s"><span><b>${done}</b> submitted</span><span><b>${todo.length}</b> to submit</span>${notStarted?`<span class="warn"><b>${notStarted}</b> not started</span>`:''}</div>
-      <button class="btn primary sub-go" id="sa" ${todo.length?'':'disabled'}>${icon('check',18)} ${todo.length?`Review and submit ${todo.length} page${todo.length===1?'':'s'}`:'Everything is submitted'}</button>
-      ${todo.length?'<p class="muted small sub-n">You will choose the pages and confirm before anything is sent. Submitted pages are locked; your admin can reopen one if you need to change it.</p>':''}</section>
-    ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}`;
-  fab(v);
-  v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
-  const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
-  v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));
-  v.querySelectorAll('.pc2[data-h]').forEach(c=>c.onclick=()=>R.openPage(prev.find(r=>r.pages.id===c.dataset.h),back,prev));
-  /* calendar: tap a day to list the pages due then */
-  const dl=v.querySelector('#dayl');
-  Due.calendar(v.querySelector('#cal'),{items:[...dueMap.values()],onPick:d=>{
-    if(!d){dl.innerHTML='';return}
-    const L=rows.filter(r=>r.due_date&&r.due_date.slice(0,10)===d);
-    dl.innerHTML=`<div class="glass card dayl"><b>${esc(Due.long(d))}</b> · ${L.length} page${L.length===1?'':'s'}<div class="row" style="margin-top:.5rem">${L.map(r=>`<button class="btn" data-o="${r.pages.id}">Page ${r.pages.page_number} <span class="chip">${esc(label(r))}</span></button>`).join('')}</div></div>`;
-    dl.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>open(b.dataset.o))}});
-  /* due-date reminder inside the app: a banner, and one pop-up per day and level */
-  const check=()=>{if(!v.isConnected){clearInterval(tmr);return}
-    const L=todo.filter(r=>r.due_date).map(r=>({r,i:Due.info(r.due_date,true)})).filter(x=>Due.needsAttention(x.i)),bn=v.querySelector('#duebn');
-    if(!L.length){bn.innerHTML='';return}
-    const over=L.filter(x=>x.i.cls==='over').length,today=L.filter(x=>x.i.cls==='today').length,soon=L.length-over-today,lvl=over?'over':today?'today':'soon';
-    const first=L.map(x=>x.r.due_date.slice(0,10)).sort()[0],head=over?`${over} page${over===1?' is':'s are'} overdue`:today?`${today} page${today===1?' is':'s are'} due today`:`${soon} page${soon===1?' is':'s are'} due soon`;
-    const rest=[over&&lvl!=='over'?`${over} overdue`:'',today&&lvl!=='today'?`${today} due today`:'',soon&&lvl!=='soon'?`${soon} due soon`:''].filter(Boolean).join(' · ');
-    bn.innerHTML=`<div class="duebn ${lvl}" role="alert"><span class="dbi">${icon('clock',22)}</span><div><b>${head}</b><div class="small">${esc(Due.info(first,true).label)}${rest?' · '+rest:''}. Submit when they are ready.</div></div></div>`;
-    const key='rs.due.'+me.id,stamp=Due.ymd(new Date())+'|'+lvl+'|'+L.length;let last=null;try{last=localStorage.getItem(key)}catch{}
-    if(last!==stamp){try{localStorage.setItem(key,stamp)}catch{}App.notify.local({kind:'reminder',title:head,preview:Due.info(first,true).label})}};
-  check();tmr=setInterval(check,30*6e4);
-  /* submit: the researcher picks the pages and confirms; nothing is sent before that */
-  const sa=v.querySelector('#sa');sa.onclick=()=>{if(!todo.length)return;
-    const m=App.modal(`<div class=\"list sub-dlg\" role=\"alertdialog\" aria-labelledby=\"sdt\"><h2 id=\"sdt\">Submit these pages?</h2><p class=\"muted\">Submitted pages are <b>locked</b>. To change one later you must ask your admin to reopen it.</p>
-      <label class=\"sub-all\"><input type=\"checkbox\" id=\"sal\" checked> <b>Select all</b></label>
-      <div class=\"sub-l\">${todo.map(r=>`<label class=\"sub-r\"><input type=\"checkbox\" data-id=\"${r.pages.id}\" checked><span><b>Page ${r.pages.page_number}</b> <small class=\"muted\">${esc(r.pages.batches.name)}</small></span>${r.status==='assigned'?'<span class=\"chip warn\">Not started</span>':''}</label>`).join('')}</div>
-      <p class=\"small sub-w\" id=\"sdw\" hidden></p>
-      <div class=\"row\"><button class=\"btn primary sp\" id=\"go\"></button><button class=\"btn\" id=\"no\">Not yet</button></div></div>`);
-    const boxes=[...m.querySelectorAll('input[data-id]')],all=m.querySelector('#sal'),go=m.querySelector('#go'),wn=m.querySelector('#sdw');
-    const chosen=()=>boxes.filter(b=>b.checked).map(b=>todo.find(r=>r.pages.id===b.dataset.id));
-    const sync=()=>{const c=chosen(),ns=c.filter(r=>r.status==='assigned').length;go.disabled=!c.length;go.textContent=c.length?`Yes, submit ${c.length} page${c.length===1?'':'s'}`:'Choose a page';
-      all.checked=c.length===boxes.length;all.indeterminate=c.length>0&&c.length<boxes.length;wn.hidden=!ns;wn.textContent=ns?`${ns} selected page${ns===1?' has':'s have'} not been started and will be submitted empty.`:''};
-    boxes.forEach(b=>b.onchange=sync);all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked);sync()};sync();
-    m.querySelector('#no').onclick=()=>m.close();
-    go.onclick=async()=>{const q=chosen(),N=q.length;if(!N)return;go.disabled=true;m.dataset.lock=1;m.querySelectorAll('input,#no').forEach(x=>x.disabled=true);let n=0,bad=0,msg='';
-      const work=async()=>{for(;;){const r=q.shift();if(!r)return;try{await App.rpc('submit_page',{p_page:r.pages.id});n++}catch(er){bad++;msg=er.message}go.textContent=`Submitting ${n+bad} of ${N}…`}};
-      await Promise.all([work(),work(),work()]);m.close();toast(bad?`${n} submitted, ${bad} could not be submitted: ${msg}`:`${n} page${n===1?'':'s'} submitted`,!!bad&&!n);home(me,v,1)}};
+/* ZEN SPACE: calm paper / night palette shared by the list and the viewer */
+body.zen{--bg:#f3eee4;--ink:#2a2824;--mut:#7a746a;--acc:#2f7d6d;--acc2:#8a7550;--gl:rgba(255,252,245,.72);--gl2:rgba(255,252,245,.96);--bd:rgba(60,50,30,.14);--sh:0 8px 30px rgba(60,45,20,.12);color-scheme:light;background-image:none}
+body.zen.night{--bg:#15130e;--ink:#e8e2d4;--mut:#9a927f;--acc:#6fc2ad;--acc2:#c9b27a;--gl:rgba(255,245,220,.06);--gl2:rgba(255,245,220,.12);--bd:rgba(255,240,210,.14);--sh:0 10px 40px rgba(0,0,0,.5);color-scheme:dark}
+body.zen .glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.wd img{filter:sepia(.06)}body.night .wd img{filter:brightness(.8) contrast(.96)}
+.vw{position:fixed;inset:0;z-index:30;background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.07)),var(--bg);animation:fade .8s ease}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.stg{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;cursor:crosshair}
+.stg.hand{cursor:grab}.stg.er{cursor:cell}.stg.lk{cursor:grab}
+.wd{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.wd img{position:absolute;top:0;display:block;border-radius:4px;box-shadow:0 18px 60px rgba(0,0,0,.45);pointer-events:none;background:#fff}
+.wd svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.wd svg .snap{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{opacity:.4;transform:scale(.96);transform-origin:center;transform-box:fill-box}to{opacity:1;transform:none}}
+#cd{position:absolute;left:0;top:0}
+.card2{position:absolute;width:300px;padding:.55rem .7rem .7rem;border-radius:16px;border:1px solid var(--bd);border-top:4px solid var(--c);background:var(--gl2);backdrop-filter:blur(14px) saturate(150%);box-shadow:var(--sh);cursor:default;animation:rise .3s}
+.card2 .ch{display:flex;align-items:center;gap:.3rem;margin-bottom:.35rem}.card2 .sp{flex:1}
+.nb{display:grid;place-items:center;min-width:1.5rem;height:1.5rem;border-radius:99px;background:var(--c);color:#fff;font-size:.8rem;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.ib{font:inherit;font-size:.78rem;color:var(--mut);background:none;border:0;border-radius:8px;padding:.15rem .45rem;cursor:pointer}.ib:hover{background:var(--gl);color:var(--ink)}
+.card2 textarea{width:100%;min-height:4.2rem;resize:none;border:0;background:transparent;color:var(--ink);font:15px/1.6 var(--ui),var(--ar);padding:.2rem;outline:none;overflow:hidden}
+.card2 .fl{display:flex;flex-wrap:wrap;gap:.35rem}.card2 .th{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--bd);cursor:zoom-in}
+.card2.mini textarea,.card2.mini .fl{display:none}.card2.mini .ch{margin:0}
+.tb{position:absolute;left:50%;bottom:calc(.9rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:.25rem;align-items:center;padding:.35rem;max-width:calc(100% - 1rem);overflow-x:auto;border-radius:20px;z-index:5}
+.tb .btn{padding:.45rem .75rem;border-radius:13px;box-shadow:none;background:transparent;border-color:transparent;white-space:nowrap}
+.tb .btn.on{background:var(--gl2);border-color:var(--bd);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.tb .btn:hover{background:var(--gl2)}.tb .btn.primary{background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 75%,transparent),color-mix(in srgb,var(--acc2) 75%,transparent))}
+.tb i{width:1px;height:1.4rem;background:var(--bd);margin:0 .2rem}.tb .pc{min-width:3.2rem;text-align:center;font-weight:600;font-size:.85rem}
+.bk{position:absolute;top:calc(.8rem + env(safe-area-inset-top,0px));left:.8rem;z-index:5}
+.ttl{position:absolute;top:calc(.8rem + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);padding:.45rem .9rem;border-radius:14px;display:flex;gap:.6rem;align-items:center;z-index:5;white-space:nowrap}
+.lk{position:absolute;top:4.2rem;left:50%;transform:translateX(-50%);padding:.6rem .9rem;display:flex;gap:.8rem;align-items:center;z-index:5;animation:rise .3s}
+.chip2{position:absolute;z-index:6;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;padding:.35rem .8rem;border-radius:99px;animation:rise .25s}
+.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:.9rem}
+.pc2{padding:.5rem;cursor:pointer;transition:transform .2s,box-shadow .2s}.pc2:hover{transform:translateY(-3px)}
+.pc2 img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--gl2);display:block}
+.pc2 .row{margin-top:.45rem;justify-content:space-between}
+@media (max-width:640px){.ttl{display:none}}
+
+.tb2{position:absolute;left:50%;bottom:calc(4.7rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:.25rem;align-items:center;padding:.35rem;border-radius:18px;z-index:5;max-width:calc(100% - 1rem);overflow-x:auto;animation:rise .25s}
+.tb2[hidden]{display:none}.tb2 .btn{padding:.4rem .7rem;border-radius:12px;box-shadow:none;background:transparent;border-color:transparent;white-space:nowrap}.tb2 .btn.on{background:var(--gl2);border-color:var(--bd)}.tb2 i{width:1px;height:1.2rem;background:var(--bd);margin:0 .2rem}
+.tb,.tb2,.ttl,.bk{transition:opacity .5s}
+.vw.idle .tb,.vw.idle .tb2,.vw.idle .ttl,.vw.idle .bk{opacity:0;pointer-events:none}
+.edge{position:absolute;left:0;right:0;bottom:0;height:64px;z-index:4;pointer-events:none}.vw.idle .edge{pointer-events:auto}
+#rl{position:absolute;left:380px;top:0;pointer-events:none;display:none;--y:300px;--h:80px;background:linear-gradient(to bottom,rgba(20,14,4,.58) calc(var(--y) - var(--h)),transparent calc(var(--y) - var(--h)),transparent calc(var(--y) + var(--h)),rgba(20,14,4,.58) calc(var(--y) + var(--h)));border-radius:4px;transition:background .2s}
+.vw.focus #rl{display:block}
+.vw.clean .wd svg,.vw.clean #cd{display:none}
+.card2.mini{opacity:.9}
+.lk[hidden],.tb [hidden],.chip2[hidden]{display:none!important}
+
+/* ---- icon toolbar (all tools visible, collapsible) ---- */
+.tb{gap:.15rem;flex-wrap:wrap;justify-content:center;padding:.35rem .5rem;max-width:min(52rem,calc(100% - 1rem));overflow:visible}
+.tb .grp{display:flex;align-items:center;gap:.1rem}
+.ib2{display:grid;justify-items:center;gap:2px;min-width:3rem;padding:.4rem .35rem;border-radius:12px;background:transparent;border:0;color:var(--ink);font:600 10px/1.1 var(--ui);cursor:pointer;transition:background .15s,transform .12s}
+.ib2 svg{width:22px;height:22px}.ib2:hover{background:var(--gl2)}.ib2:active{transform:scale(.94)}
+.ib2.on{background:var(--gl2);box-shadow:inset 0 0 0 1px var(--bd)}.ib2[disabled]{opacity:.3;pointer-events:none}
+.ib2.sbm{background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc2) 70%,transparent));border-radius:12px}
+.tbt{position:absolute;right:.8rem;bottom:calc(.9rem + env(safe-area-inset-bottom,0px));z-index:5;border-radius:16px;padding:.55rem .7rem;animation:rise .25s}
+.tb[hidden],.tbt[hidden],.rp[hidden],.card2 [hidden]{display:none!important}
+.tb i{height:1.8rem}
+@media (max-width:640px){.tb{border-radius:18px}.ib2{min-width:2.6rem}.tb i{display:none}.tb .grp{gap:0}}
+/* ---- review panel ---- */
+.rp{position:absolute;top:calc(.8rem + env(safe-area-inset-top,0px));right:.8rem;bottom:6.2rem;width:min(21rem,calc(100% - 1.6rem));padding:.8rem;overflow:auto;z-index:6;border-radius:18px;animation:rise .3s}
+.pr{display:flex;align-items:center;gap:.4rem;padding:.3rem .2rem}.pr input{width:auto}
+.nr{padding:.5rem .6rem;border-radius:12px;cursor:pointer;margin-bottom:.35rem;border:1px solid transparent;transition:background .15s}.nr:hover{background:var(--gl2)}.nr.open{background:var(--gl2);border-color:var(--bd)}
+.nr .nt{margin-top:.3rem;font:14px/1.55 var(--ui),var(--ar);white-space:pre-wrap;word-break:break-word}
+.nr .nb{background:var(--c)}.nr .fl{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}.nr .th{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--bd);cursor:zoom-in}
+.ring{animation:pulse 1.6s ease-in-out infinite}@keyframes pulse{50%{opacity:.35}}
+.rv .stg{cursor:grab}
+@media (max-width:640px){.rp{top:auto;bottom:6.2rem;max-height:42vh;left:.5rem;right:.5rem;width:auto}}
+
+/* ===================== phone & tablet viewers ===================== */
+
+@media (max-width:700px){
+  .tb{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;left:.5rem;right:.5rem;transform:none;max-width:none;border-radius:20px}
+  .tb::-webkit-scrollbar{display:none}.tb .grp{flex:none}.tb i{display:block;flex:none}
+  .tb .grp:last-child{order:-1}
+  .ib2 small{display:none}.ib2,.tbt{min-width:46px;min-height:46px}.tbt small{display:none}
+  .lk{top:3.8rem;width:calc(100% - 1rem);flex-wrap:wrap;justify-content:center;text-align:center}
+  .rp{bottom:5.8rem}
 }
-return{home};
-})();
+
+/* toolbar uses its natural width (it was being squeezed to half the screen on desktop and tablet) */
+.tb{width:max-content;max-width:calc(100% - 1rem)}
+@media (max-width:700px){.tb{width:auto}}
+.wd.anim{transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+
+/* ---- feedback: floating button on the researcher home, message list in the admin inbox ---- */
+.fab{position:fixed;right:calc(1rem + env(safe-area-inset-right,0px));bottom:calc(1rem + env(safe-area-inset-bottom,0px));z-index:25;display:grid;place-items:center;width:3.5rem;height:3.5rem;padding:0;border:0;border-radius:50%;background:var(--acc);color:var(--bg);box-shadow:var(--sh);cursor:pointer;transition:transform .15s}
+.fab:hover{transform:translateY(-2px)}.fab:active{transform:scale(.95)}.fab:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.fbm textarea{width:100%;resize:vertical;font:16px/1.7 var(--ui),var(--ar);color:inherit;background:var(--gl);border:1px solid var(--bd);border-radius:12px;padding:.65rem .85rem;outline:none}
+.fbm textarea:focus{border-color:var(--acc)}
+.fbk .quote{white-space:pre-wrap;word-break:break-word}
+
+/* ---- shortcut list: side panel in the page viewer ---- */
+.ksp{z-index:8;animation:slideIn .32s cubic-bezier(.2,.8,.2,1);background:var(--gl2);overscroll-behavior:contain}
+.ksh{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem}
+.ksp h3{font-size:1rem;margin:.8rem 0 .2rem}
+.ksr{display:flex;align-items:center;gap:.6rem;padding:.35rem 0;border-bottom:1px solid var(--bd)}
+.ksr svg{flex:none}.ksr div{flex:1;min-width:0;line-height:1.3}.ksr small{display:block;color:var(--mut);font-size:.82rem}
+.ksr kbd{flex:none;font:600 .75rem/1 ui-monospace,Menlo,monospace;padding:.3rem .45rem;border:1px solid var(--bd);border-bottom-width:2px;border-radius:6px;background:var(--gl)}
+.ksp>.btn{width:100%;margin-top:.4rem}
+
+/* ----- submit panel on the home page (below the pages) ----- */
+.sub-panel{margin:1.5rem 0 1.5rem;padding:1.2rem 1.3rem;display:flex;flex-direction:column;gap:.8rem;border-radius:22px}
+.sub-h{display:flex;align-items:center;gap:.8rem}.sub-h h2{margin:0;font-size:1.25rem}.sub-h p{margin:.15rem 0 0}
+.sub-i{flex:none;display:grid;place-items:center;width:2.8rem;height:2.8rem;border-radius:14px;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.sub-i svg{width:24px;height:24px}
+.sub-s{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.9rem}.sub-s b{font-size:1.1rem;margin-inline-end:.25rem}.sub-s .warn{color:#b45309}body.night .sub-s .warn{color:#fbbf24}
+.sub-go{width:100%;justify-content:center;gap:.5rem;padding:.95rem 1.2rem;font-size:1.05rem;font-weight:700;border-radius:16px;box-shadow:0 10px 28px -10px var(--acc);transition:transform .15s,box-shadow .2s,filter .2s}
+.sub-go:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.06)}.sub-go:not(:disabled):active{transform:scale(.985)}
+.sub-go:disabled{box-shadow:none;opacity:.6;cursor:default}.sub-n{margin:0}
+.sub-panel.alldone .sub-i{background:#15803d}
+.sub-dlg{max-width:30rem}.sub-l{display:flex;flex-direction:column;gap:.3rem;max-height:min(40vh,18rem);overflow:auto;margin:.4rem 0}
+.sub-all,.sub-r{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid var(--bd);border-radius:12px;cursor:pointer;min-height:44px}
+.sub-r span:first-of-type{flex:1}.sub-all input,.sub-r input{width:1.15rem;height:1.15rem;flex:none}
+.sub-w{color:#b45309;margin:.2rem 0}body.night .sub-w{color:#fbbf24}.chip.warn{color:#b45309}
