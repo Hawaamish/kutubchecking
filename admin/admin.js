@@ -23,10 +23,10 @@ async function load(){
 }
 function show(t,nopush){
   S.tab=t;if(!nopush&&t!==S.cur){try{history.pushState({tab:t},'')}catch{}}S.cur=t;Hub.unmount();
-  $('#tabs').innerHTML=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['tools','Tools']].map(([k,l])=>`<button data-t="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
+  $('#tabs').innerHTML=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['overview','Overview'],['tools','Tools']].map(([k,l])=>`<button data-t="${k}" class="${k===t?'on':''}">${l}</button>`).join('');
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));badge();App.tabBadge($('#tabs [data-t=threads]'),App.inbox.n);
   const pane=$('#pane');pane.style.animation='none';void pane.offsetWidth;pane.style.animation='';
-  ({inbox,threads:p=>Hub.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>{p.innerHTML='';Usage.mount(p)}})[t](pane);
+  ({inbox,threads:p=>Hub.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>{p.innerHTML='';Usage.mount(p)},overview:p=>Insights.mount(p)})[t](pane);
 }
 /* ----- badge: one small request for all three counts ----- */
 async function badge(){
