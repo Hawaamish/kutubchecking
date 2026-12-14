@@ -61,7 +61,7 @@ function mount(host,c,ctx){
   /* bring the newest message to just above the type box, in every scrolling layer around it (thread, pop-up, inbox pane) */
   let pinUntil=0;const calm=matchMedia('(prefers-reduced-motion:reduce)');
   const pin=smooth=>{for(let n=q('.msgs');n&&n!==document.body;n=n.parentElement){const o=getComputedStyle(n).overflowY;
-    if(o==='auto'||o==='scroll'){const glide=smooth&&!calm.matches;
+    if((o==='auto'||o==='scroll')&&!(n.classList.contains('cbody')&&!smooth&&Date.now()>=pinUntil)){const glide=smooth&&!calm.matches;
       /* from far up, jump to within half a screen first so the glide is short */
       if(glide&&n.scrollHeight-n.scrollTop-n.clientHeight*1.5>0)n.scrollTo({top:n.scrollHeight-n.clientHeight*1.5,behavior:'instant'});
       n.scrollTo({top:n.scrollHeight,behavior:glide?'smooth':'instant'})}if(n.matches('.bub,.hdet,.hubd,.card2,.vw'))break}};
