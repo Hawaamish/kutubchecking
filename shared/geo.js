@@ -14,47 +14,33 @@ const attach=(e,sd)=>sd==='left'?[e.offsetLeft+CW,e.offsetTop+20]:sd==='top'?[e.
 function branch(a,b,sd){if(sd==='top'||sd==='bottom'){const dy=(b[1]-a[1])/2;return`M${a[0]} ${a[1]}C${a[0]} ${a[1]+dy} ${b[0]} ${b[1]-dy} ${b[0]} ${b[1]}`}
   const dx=(b[0]-a[0])/2;return`M${a[0]} ${a[1]}C${a[0]+dx} ${a[1]} ${b[0]-dx} ${b[1]} ${b[0]} ${b[1]}`}
 /* items: [{c, m, e}] (callout, mark, card element).
-   Compact grid, built for many callouts (100+):
-   - Left and right: up to KMAX columns ("lanes") per side, only as many as needed, kept beside the page (never below it).
-   - A note that does not fit beside the page moves to the band above or below the page, which is laid out in rows
-     (as many rows as needed, filled across the whole width, including the space over the side columns).
-   - Every card has a maximum height (see --cmax in features.css); longer content scrolls inside the card.
+   Scattered, nearest-first placement: no columns and no order. Every card goes to the free spot (left, right, above or below the page,
+   never on it) where its branch line to the annotation is shortest. A card never touches another card. Marks close to a page edge
+   are placed first, so they get the closest spots. The side you chose with the arrows is preferred (PREF) but a clearly closer spot wins.
+   Every card has a maximum height (--cmax in features.css); longer content scrolls inside the card.
    The card remembers where it really ended up in e.dataset.sd, so the branch line joins the right edge (see Geo.eff). */
-const GAP=12,PITCH=CW+GAP,KMAX=4,EDGE=40,SLACK=30;
+const GAP=28,EDGE=56,STEP=30,PREF=.8;
 const eff=(c,e)=>(e&&e.dataset.sd)||side(c);
-const sumH=l=>l.reduce((s,x)=>s+x.h+GAP,0);
+const cut=(x,y,w,h)=>({l:x,t:y,r:x+w,b:y+h});
 function layout(items,W,H){
-  const top0=MT-24,bot0=MT+H+SLACK,avail=bot0-top0,used={left:0,right:0},spill=[];
-  const info=(x,sd)=>({...x,h:x.e.offsetHeight||120,ay:anchor(x.m,sd,W)[1],ax:anchor(x.m,sd,W)[0]});
-  /* ---- columns beside the page ---- */
-  ['left','right'].forEach(sd=>{
-    const list=items.filter(x=>side(x.c)===sd).map(x=>info(x,sd)).sort((a,b)=>a.ay-b.ay);if(!list.length)return;
-    const split=L=>{const b=Array.from({length:L},()=>[]);list.forEach((x,i)=>b[i%L].push(x));return b};
-    let L=Math.min(KMAX,Math.max(1,Math.ceil(sumH(list)/avail))),bk=split(L);
-    while(L<KMAX&&!bk.every(b=>sumH(b)<=avail)){L++;bk=split(L)}
-    /* still too tall with KMAX columns: the notes nearest the top or bottom edge go to the band above or below */
-    bk.forEach(b=>{while(b.length&&sumH(b)>avail)spill.push((b[0].ay-MT)<(MT+H-b[b.length-1].ay)?b.shift():b.pop())});
-    used[sd]=bk.filter(b=>b.length).length;
-    bk.forEach((b,k)=>{if(!b.length)return;let prev=top0-GAP;
-      b.forEach(x=>{x.t=Math.max(x.ay-24,top0,prev+GAP);prev=x.t+x.h});
-      let lim=bot0;for(let i=b.length-1;i>=0;i--){b[i].t=Math.min(b[i].t,lim-b[i].h);lim=b[i].t-GAP}
-      b.forEach(x=>{x.e.style.top=x.t+'px';x.e.style.left=(sd==='right'?MG+W+EDGE+k*PITCH:MG-EDGE-CW-k*PITCH)+'px';x.e.dataset.sd=sd})})});
-  /* ---- rows above and below the page ---- */
-  const band={top:[],bottom:[]};
-  items.forEach(x=>{const sd=side(x.c);if(sd==='top'||sd==='bottom')band[sd].push(info(x,sd))});
-  spill.forEach(x=>band[x.ay<MT+H/2?'top':'bottom'].push({...x,ax:anchor(x.m,x.ay<MT+H/2?'top':'bottom',W)[0]}));
-  const x0=MG-EDGE-CW-(Math.max(1,used.left)-1)*PITCH,x1=MG+W+EDGE+CW+(Math.max(1,used.right)-1)*PITCH,cap=Math.max(1,Math.floor((x1-x0+GAP)/PITCH));
-  ['top','bottom'].forEach(sd=>{
-    const list=band[sd].sort((a,b)=>a.ax-b.ax);if(!list.length)return;
-    const R=Math.ceil(list.length/cap),rows=Array.from({length:R},()=>[]);
-    list.forEach((x,i)=>rows[i%R].push(x));          /* alternate rows so every card stays close to its own mark */
-    let edge=sd==='top'?MT-44:MT+H+44;
-    rows.forEach(row=>{
-      let prev=x0-PITCH;row.forEach(x=>{x.l=Math.max(Math.min(Math.max(x.ax-CW/2,x0),x1-CW),prev+PITCH);prev=x.l});
-      let lim=x1-CW;for(let i=row.length-1;i>=0;i--){row[i].l=Math.min(row[i].l,lim);lim=row[i].l-PITCH}
-      const rh=Math.max(...row.map(x=>x.h));
-      row.forEach(x=>{x.e.style.left=x.l+'px';x.e.style.top=(sd==='top'?edge-x.h:edge)+'px';x.e.dataset.sd=sd});
-      edge+=sd==='top'?-(rh+GAP):rh+GAP})});
+  const placed=[],hit=(l,t,r,b)=>placed.find(q=>l<q.r+GAP&&q.l<r+GAP&&t<q.b+GAP&&q.t<b+GAP);
+  const pg={l:MG,t:MT,r:MG+W,b:MT+H};
+  const list=items.map(x=>{const[bx,by,bw,bh]=bb(x.m,W),cx=bx+bw/2,cy=by+bh/2;
+    return{...x,h:x.e.offsetHeight||120,near:Math.min(cx-pg.l,pg.r-cx,cy-pg.t,pg.b-cy),cy}}).sort((a,b)=>a.near-b.near||a.cy-b.cy);
+  list.forEach(x=>{
+    const{h}=x,pref=side(x.c);let best=null;
+    ['left','right','top','bottom'].forEach(sd=>{
+      const[ax,ay]=anchor(x.m,sd,W),k=sd===pref?PREF:1,vert=sd==='left'||sd==='right';
+      for(let s=0,n=0;n<160;n++,s=n%2?(n+1)/2:-n/2){          /* 0, +1, -1, +2, -2 ... steps along the page edge */
+        const off=s*STEP;if(best&&Math.abs(off)*k>=best.cost)continue;
+        let px,py;
+        if(vert){py=ay-20+off;px=sd==='right'?MG+W+EDGE:MG-EDGE-CW;
+          for(let g=0,q;g<60&&(q=hit(px,py,px+CW,py+h));g++)px=sd==='right'?q.r+GAP:q.l-GAP-CW}
+        else{px=ax-CW/2+off;py=sd==='bottom'?MT+H+EDGE:MT-EDGE-h;
+          for(let g=0,q;g<60&&(q=hit(px,py,px+CW,py+h));g++)py=sd==='bottom'?q.b+GAP:q.t-GAP-h}
+        const t=sd==='left'?[px+CW,py+20]:sd==='right'?[px,py+20]:sd==='top'?[px+CW/2,py+h]:[px+CW/2,py],cost=Math.hypot(t[0]-ax,t[1]-ay)*k;
+        if(!best||cost<best.cost)best={cost,sd,px,py}}});
+    x.e.style.left=best.px+'px';x.e.style.top=best.py+'px';x.e.dataset.sd=best.sd;placed.push(cut(best.px,best.py,CW,h))});
 }
 /* what has to be in view: the page, plus every card unless only the page is wanted */
 function extent(els,W,H,pageOnly){let x0=MG,x1=MG+W,y0=MT,y1=MT+H;
