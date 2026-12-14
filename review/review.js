@@ -24,8 +24,8 @@ async function home(me,v){
 }
 async function pages(me,v){
   v.innerHTML='<div class="empty">Loading pages…</div>';
-  const[o,b,dues]=await Promise.all([sb.from('page_overview').select('*').order('page_number'),sb.from('batches').select('id,name,project_id,revision').order('created_at'),dueMap()]);
-  const old=new Set(((await sb.from('batches').select('id').eq('archived',true)).data||[]).map(x=>x.id));
+  const[o,b,dues]=await Promise.all([sb.from('page_overview').select('*').order('page_number'),sb.from('batches').select('*').order('created_at'),dueMap()]);
+  const old=new Set((b.data||[]).filter(x=>x.archived).map(x=>x.id));
   const rows=(o.data||[]).filter(r=>!old.has(r.batch_id));if(!rows.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet.</div>';return}
   const inProj={};(b.data||[]).forEach(x=>inProj[x.project_id]=(inProj[x.project_id]||0)+1);
   v.innerHTML=(b.data||[]).filter(x=>rows.some(r=>r.batch_id===x.id)).map(x=>`<h2>${esc(x.name)}${inProj[x.project_id]>1?` <span class="chip">revision ${x.revision}</span>`:''}</h2><div id="g${x.id}" style="margin-bottom:1.5rem"></div>`).join('');
@@ -70,6 +70,7 @@ async function open(id,opts={}){
   /* before the database update 2 the due date and lock columns do not exist */
   const as=as0.error?await sb.from('researcher_assignments').select('researcher_id,status').eq('page_id',id):as0;
   if(pgR.error){reveal();ov.close();return toast(pgR.error.message,1)}
+  if(!el.isConnected)return;/* closed while still loading: do not subscribe */
   pg=pgR.data;
   g('#tt').textContent='Page '+pg.page_number;V.ink=ik.data||[];V.mk=mk.data||[];V.co=co.data||[];as.data?.forEach(a=>{V.st[a.researcher_id]=a.locked&&a.status!=='submitted'?'locked':a.status;V.due[a.researcher_id]=a.due_date?{d:String(a.due_date).slice(0,10),pend:a.status!=='submitted'&&!a.locked}:null});V.team=tm.data||[];
   (tg.data||[]).forEach(n=>n.payload?.callout_id&&V.tags.add(n.payload.callout_id));
@@ -84,10 +85,11 @@ async function open(id,opts={}){
   if(need.length)((await sb.from('profiles').select('id,full_name,email,color,role').in('id',need)).data||[]).forEach(p=>V.who[p.id]=p);
   ids.forEach(a=>V.on[a]=true);
   const u=await R.imgUrl(pg.normal_path);pi.src=u;await pi.decode().catch(()=>{});
+  if(!el.isConnected)return;
   requestAnimationFrame(reveal);
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;g('#sv').setAttribute('width',V.W+2*MG);g('#sv').setAttribute('height',V.H+MT+MB);
-  const col=a=>V.who[a]?.color||'#888',nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';
+  const col=a=>esc(V.who[a]?.color||'#888'),nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';
   let tq=0,zs=0;const pcEl=g('#pc');
   const setT=()=>{if(V.zl&&V.s!==zs){zs=V.s;try{localStorage.setItem('rv.zoom',V.s)}catch{}}
     if(tq)return;tq=requestAnimationFrame(()=>{tq=0;wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;pcEl.textContent=Math.round(V.s*100)+'%'})};

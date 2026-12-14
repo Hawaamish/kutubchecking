@@ -41,7 +41,7 @@ async function mount(el){
   /* Ignore: clears the thread from this person's inbox only. It comes back by itself if someone writes in it again. */
   async function ignore(c){const was=c.unread;
     const{error}=await sb.rpc('ignore_thread',{p_callout:c.id});
-    if(error)return toast(/ignore_thread|ignored_at/.test(error.message)?'Run supabase/update4.sql once in Supabase to enable Ignore':error.message,1);
+    if(error)return toast(/ignore_thread|ignored_at/.test(error.message)?'Ignore is not set up in the database: the ignore_thread function is missing':error.message,1);
     const i=rows.findIndex(x=>x.id===c.id);if(i>=0)rows.splice(i,1);if(was)setTotal(unreadAll-1);
     if(sel===c.id){sel=null;const d=q('.hdet');if(d&&!App.compact())d.innerHTML=`<div class="hempty">${icon('inbox',44)}<b>Select a thread</b><span class="small">Read it, reply, tag a teammate with @, or jump to the page. J and K move up and down.</span></div>`;document.querySelector('.hubd .bk')?.click()}
     list();toast('Cleared from your inbox. It returns if someone replies.')}
@@ -130,7 +130,7 @@ async function mount(el){
     if(open&&open.msgs){await Thread.load(open).catch(()=>{});(open.rf||[]).forEach(f=>f());if(open.unread)setRead(open,true)}
     list()}
   const queue=id=>{if(!id)return;dirty.add(id);clearTimeout(timer);timer=setTimeout(flush,500)};
-  function destroy(){clearTimeout(timer);ch&&sb.removeChannel(ch);ch=null;document.removeEventListener('keydown',key);removeEventListener('resize',fitH);if(cur&&cur.id===token)cur=null}
+  function destroy(){clearTimeout(timer);ch&&sb.removeChannel(ch);ch=null;document.removeEventListener('keydown',key);removeEventListener('resize',fitH);window.visualViewport?.removeEventListener('resize',fitH);if(cur&&cur.id===token)cur=null}
   cur={id:token,destroy};
   try{await load();sortRows()}catch(e){q('.hlist').innerHTML=`<div class="hempty"><b>Could not load threads</b><span class="small">${esc(e.message||e)}</span></div>`;return}
   if(cur?.id!==token)return;/* the tab was left while loading */

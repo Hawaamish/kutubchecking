@@ -2,11 +2,14 @@
 const R=(()=>{
 const{sb,toast,rpc,btn,icon}=App,{MG,MT,MB,CW}=Geo,uid=()=>crypto.randomUUID(),ok=async p=>{const r=await p;if(r&&r.error)throw r.error;return r};
 const urls=new Map();
+/* many thumbnails arrive together: report their size in one request */
+let egress=0,egT=0;
+const logEgress=n=>{egress+=n;egT||(egT=setTimeout(()=>{const p=Math.min(egress,2e7);egress=egT=0;sb.rpc('log_egress',{p_bytes:p}).then(()=>{})},4000))};
 function imgUrl(path){let p=urls.get(path);if(!p){p=load(path);urls.set(path,p);p.then(u=>{if(!u||!u.startsWith('blob:'))urls.delete(path)},()=>urls.delete(path))}return p}
 async function load(path){
   const sign=async t=>(await sb.storage.from('pages').createSignedUrl(path,t)).data?.signedUrl;
   try{const c=await caches.open('pages-v1'),k=new Request('https://cache.local/'+path);let r=await c.match(k);
-    if(!r){const f=await fetch(await sign(300));if(!f.ok)throw 0;f.clone().blob().then(b=>sb.rpc('log_egress',{p_bytes:b.size}).then(()=>{}));await c.put(k,f.clone());r=f}
+    if(!r){const f=await fetch(await sign(300));if(!f.ok)throw 0;f.clone().blob().then(b=>logEgress(b.size));await c.put(k,f.clone());r=f}
     return URL.createObjectURL(await r.blob())}catch{return sign(3600)}
 }
 /* shortcut list: [icon, button, what it does, key] */
@@ -25,7 +28,7 @@ const keysHtml=()=>`<div class="ksh"><b>Buttons and shortcuts</b><button class="
   <p class="muted small">Keys do not work while you are typing in a note. On a Mac, use ⌘ instead of Ctrl.</p>
   <button class="btn primary" data-kx>Got it</button>`;
 async function openPage(row,back,nav,swap){
-  const pg=row.pages,me=App.me,col=me.color||'#6D28D9';
+  const pg=row.pages,me=App.me,col=App.esc(me.color||'#6D28D9');
   const V={s:1,tx:0,ty:0,tool:'pen',snap:true,auto:false,ink:[],marks:[],co:[],W:1400,H:1900,locked:row.status==='submitted'||!!row.locked||!!row.history,loc:{}};
   const el=document.createElement('div');el.className='vw';
   el.innerHTML=`<div class="stg" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><defs><clipPath id="pgc"><rect id="cpr"/></clipPath></defs><g id="ik"></g><g id="mk"></g><g id="br"></g><g id="lv"></g></svg><div id="rl"></div><div id="cd"></div></div></div>
@@ -54,11 +57,20 @@ async function openPage(row,back,nav,swap){
   const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const status=(t,bad)=>{$('#sa').textContent=t;$('#sa').style.color=bad?'var(--bad)':''};
   const track=p=>{status('Saving…');return p.then(x=>{status('Saved');return x},e=>{status('Not saved',1);toast(e.message,1);throw e})};
-  const run=k=>{const f=fns[k];delete fns[k];clearTimeout(tm[k]);return f&&track(f())};
+  const chain={},fails={};let busy=0;
+  const run=k=>{const f=fns[k];clearTimeout(tm[k]);if(!f)return chain[k];delete fns[k];busy++;
+    const p=chain[k]=(chain[k]||Promise.resolve()).catch(()=>{}).then(f).finally(()=>busy--);
+    return p.then(()=>{fails[k]=0;status('Saved')},e=>{status('Not saved',1);if(!fails[k])toast(e.message,1);
+      /* keep the change and try again, unless a newer one is already waiting */
+      if(chain[k]===p&&!fns[k]&&(fails[k]=(fails[k]||0)+1)<=5){fns[k]=f;tm[k]=setTimeout(()=>run(k).catch(()=>{}),3000*fails[k])}throw e})};
   const later=(k,f,ms=800)=>{fns[k]=f;status('Saving…');clearTimeout(tm[k]);tm[k]=setTimeout(()=>run(k).catch(()=>{}),ms)};
-  const flush=()=>Promise.all([...Object.keys(fns).map(run),...V.marks.map(m=>m.p),...V.co.map(c=>c.p)]);
+  const flush=()=>Promise.allSettled([...Object.keys({...chain,...fns}).map(run),...[...V.marks,...V.co].flatMap(o=>[o.p,o.q])]);
+  /* save at once when the app is put in the background; warn if the tab is closed too early */
+  const onHide=()=>{if(document.visibilityState==='hidden')flush()};
+  const onLeave=e=>{if(busy||Object.keys(fns).length){flush();e.preventDefault();e.returnValue=''}};
+  document.addEventListener('visibilitychange',onHide);addEventListener('beforeunload',onLeave);
   const saveInk=()=>ok(sb.from('ink_layers').upsert({page_id:pg.id,author_id:me.id,data:V.ink}));
-  const saveCo=c=>ok(sb.from('callouts').update({body:c.body,body_text:c.body_text}).eq('id',c.id));
+  const saveCo=async c=>{await c.p;return ok(sb.from('callouts').update({body:c.body,body_text:c.body_text}).eq('id',c.id))};
 
   /* ----- geometry ----- */
   const bb=m=>Geo.bb(m,V.W);
@@ -93,7 +105,7 @@ async function openPage(row,back,nav,swap){
     if(m.kind==='circle')return`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`;
     if(m.kind==='box')return`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`;
     const g=m.geometry,p=px([g.x1,g.y1]),q=px([g.x2,g.y2]);return`<line ${a} x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`};
-  const pathD=s=>'M'+s.map(p=>px(p).map(v=>v.toFixed(1)).join(' ')).join('L');
+  const paths=new WeakMap(),pathD=s=>{let d=paths.get(s);if(!d)paths.set(s,d='M'+s.map(p=>px(p).map(v=>v.toFixed(1)).join(' ')).join('L'));return d};
   const anchor=(m,side)=>Geo.anchor(m,side,V.W);
 
   /* ----- drawing ----- */
@@ -108,7 +120,8 @@ async function openPage(row,back,nav,swap){
   function liveDraw(){$('#lv').innerHTML=g?.shape?shape({kind:g.shape.kind,geometry:g.shape.geo},'snap'):g?`<path clip-path="url(#pgc)" d="M${g.pts.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')}" stroke="${col}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:''}
   const H={u:[],r:[]},hUpd=()=>{$('#un').disabled=V.locked||!H.u.length;$('#re').disabled=V.locked||!H.r.length},hPush=e=>{H.u.push(e);H.r.length=0;hUpd()};
   const undo=()=>{if(V.locked)return;const e=H.u.pop();if(e){e.undo();H.r.push(e);hUpd()}},redo=()=>{if(V.locked)return;const e=H.r.pop();if(e){e.redo();H.u.push(e);hUpd()}};
-  async function setDel(t,o,f){o.del=f;render();try{await track(ok(sb.from(t).update({deleted_at:f?new Date().toISOString():null}).eq('id',o.id)))}catch{o.del=!f;render()}}
+  async function setDel(t,o,f){o.del=f;render();o.q=(o.q||o.p||Promise.resolve()).catch(()=>{}).then(()=>ok(sb.from(t).update({deleted_at:f?new Date().toISOString():null}).eq('id',o.id)));
+    try{await track(o.q)}catch{o.del=!f;render()}}
   function erase(w,b){const r=14/V.s;let ch=false;const gone=V.ink.filter(s=>s.some(p=>D(px(p),w)<r));
     if(gone.length){V.ink=V.ink.filter(s=>!gone.includes(s));b.ink.push(...gone);later('ink',saveInk);ch=true}
     V.marks.filter(m=>!m.del&&outl(m).some(q=>D(q,w)<r)).forEach(m=>{b.marks.push(m);V.co.filter(c=>c.mark_id===m.id&&!c.del).forEach(c=>{b.co.push(c);setDel('callouts',c,true)});setDel('marks',m,true);ch=true});
@@ -163,7 +176,7 @@ async function openPage(row,back,nav,swap){
       const sd=Geo.side(c),a=anchor(m,sd),b=Geo.attach(e,sd),on=c.id===V.sel,dm=V.sel&&!on,dd=Geo.branch(a,b,sd);
       return(on?`<path d="${dd}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" opacity=".18"/>`:'')+`<path d="${dd}" fill="none" stroke="${col}" stroke-width="${on?3.6:2.2}" stroke-linecap="round" opacity="${on?1:dm?.3:.8}"/><circle cx="${b[0]}" cy="${b[1]}" r="${on?6:4}" fill="${col}" opacity="${dm?.3:1}"/>`}).join('')}
   /* a note can sit left, right, above or below the page; the choice is saved and can be undone */
-  function setSide(c,s){if(V.locked||Geo.side(c)===s)return;const old=Geo.side(c),apply=v=>{c.side=v;render();later('s'+c.id,()=>ok(sb.from('callouts').update({side:v}).eq('id',c.id)),200)};apply(s);hPush({undo:()=>apply(old),redo:()=>apply(s)})}
+  function setSide(c,s){if(V.locked||Geo.side(c)===s)return;const old=Geo.side(c),apply=v=>{c.side=v;render();later('s'+c.id,async()=>{await c.p;return ok(sb.from('callouts').update({side:v}).eq('id',c.id))},200)};apply(s);hPush({undo:()=>apply(old),redo:()=>apply(s)})}
   const render=()=>{draw();layout()};
   function select(id){if(V.sel===id)return;V.sel=id;render()}
   /* double-click a mark: zoom so it and its callout fill the screen */
@@ -309,7 +322,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
     const dc=$('#dc'),di=row.due_date&&!row.history?Due.info(row.due_date,!V.locked||reLocked()):null;dc.hidden=!di;if(di){dc.textContent=di.label;dc.className='chip due tx '+di.cls}
     if(V.locked){H.u=[];H.r=[]}hUpd();el.querySelectorAll('#pn,#er,#sn,#au,#fd').forEach(b=>b.disabled=V.locked);el.querySelectorAll('.at,.dl,.sdg').forEach(b=>b.hidden=V.locked);tool(V.locked?'hand':'pen');cds.forEach(e=>e.querySelector('textarea').readOnly=V.locked)}
   $('#rq').onclick=async()=>{try{await rpc('request_edit',{p_page:pg.id});lockUI(true)}catch(er){toast(er.message,1)}};
-  const ov=App.overlay(el,async sw=>{clearInterval(tmr);removeEventListener('resize',onRs);removeEventListener('blur',spaceOff);rt&&sb.removeChannel(rt);document.querySelectorAll('.bub [data-x]').forEach(b=>b.click());document.removeEventListener('keydown',kd);document.removeEventListener('keyup',ku);try{await flush()}catch{}if(!sw)back()},{replace:!!swap});
+  const ov=App.overlay(el,async sw=>{clearInterval(tmr);removeEventListener('resize',onRs);removeEventListener('blur',spaceOff);rt&&sb.removeChannel(rt);document.querySelectorAll('.bub [data-x]').forEach(b=>b.click());document.removeEventListener('keydown',kd);document.removeEventListener('keyup',ku);await flush();document.removeEventListener('visibilitychange',onHide);removeEventListener('beforeunload',onLeave);if(!sw)back()},{replace:!!swap});
   const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
   $('#bk').onclick=()=>ov.close();
   /* next / previous page: same viewer, pending saves are flushed first */
@@ -324,7 +337,10 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   setTimeout(()=>reveal(),8000);
   const[ik,mk,co,rq,u]=await Promise.all([f('ink_layers','data').maybeSingle(),f('marks','id,kind,geometry').is('deleted_at',null),f('callouts','id,mark_id,number,side,body,body_text,status').is('deleted_at',null),
     row.history?{data:[]}:sb.from('edit_requests').select('id').eq('page_id',pg.id).eq('researcher_id',me.id).eq('status','pending'),imgUrl(pg.normal_path)]);
+  if(!el.isConnected)return;/* closed while still loading */
+  if(ik.error||mk.error||co.error){reveal();ov.close();return toast('This page could not be loaded, so nothing was changed. Check your connection and open it again.',1)}
   pi.src=u;await pi.decode().catch(()=>{});
+  if(!el.isConnected)return;
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;
   $('#sv').setAttribute('width',V.W+2*MG);['x','y','width','height'].forEach((k,i)=>$('#cpr').setAttribute(k,[MG,MT,V.W,V.H][i]));$('#sv').setAttribute('height',V.H+MT+MB);

@@ -66,11 +66,11 @@ async function toggleRead(n){if(!n||String(n.id).startsWith('local-'))return;if(
 async function dismiss(n){if(!n)return;const i=N.items.indexOf(n);if(i>=0)N.items.splice(i,1);if(!n.read_at){N.unread=Math.max(0,N.unread-1)}badge();draw();
   if(String(n.id).startsWith('local-'))return;
   const{error}=await sb.from('notifications').delete().eq('id',n.id);
-  if(error){if(i>=0)N.items.splice(i,0,n);if(!n.read_at)N.unread++;badge();draw();App.toast('Could not clear it: '+error.message+' (run supabase/update4.sql once)',1)}}
+  if(error){if(i>=0)N.items.splice(i,0,n);if(!n.read_at)N.unread++;badge();draw();App.toast('Could not clear it: '+error.message+' (check the delete rule on the notifications table)',1)}}
 async function clearRead(){const gone=N.items.filter(n=>n.read_at&&!String(n.id).startsWith('local-'));if(!gone.length)return App.toast('No read notifications to clear');
   const keep=N.items;N.items=N.items.filter(n=>!n.read_at);draw();
   const{error}=await sb.from('notifications').delete().eq('user_id',N.uid).not('read_at','is',null);
-  if(error){N.items=keep;draw();return App.toast('Could not clear: '+error.message+' (run supabase/update4.sql once)',1)}App.toast('Read notifications cleared')}
+  if(error){N.items=keep;draw();return App.toast('Could not clear: '+error.message+' (check the delete rule on the notifications table)',1)}App.toast('Read notifications cleared')}
 /* opening a thread clears the tags / assignments that pointed at it */
 async function readFor(cid){if(!N.uid||!cid)return;const now=new Date().toISOString();
   const{data,error}=await sb.from('notifications').update({read_at:now}).eq('user_id',N.uid).is('read_at',null).filter('payload->>callout_id','eq',cid).select('id');
@@ -109,6 +109,10 @@ function settings(){
   q('#s5').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!/^audio\//.test(f.type))return App.toast('Choose an audio file',1);if(f.size>400*1024)return App.toast('Keep the sound under 400 KB (a short clip)',1);
     const r=new FileReader();r.onload=()=>{try{localStorage.setItem(FK,r.result);localStorage.setItem(FK+'.name',f.name.slice(0,40));P.tone='custom';saveP();tones();play({force:1})}catch{App.toast('This device could not store that sound. Try a shorter clip',1)}};r.readAsDataURL(f)};
   q('#s7').onclick=()=>m.close()}
+/* a phone that slept may have missed live events: recount when the app comes back */
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!N.uid)return;
+  const{count,error}=await sb.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',N.uid).is('read_at',null);
+  if(error)return;N.unread=count||0;badge();N.loaded=false;if(N.open)loadItems()});
 /* ---------- thread / inbox unread count (small RPC, no row transfer) ---------- */
 const INB={n:0,set(n){INB.n=Math.max(0,n|0);document.dispatchEvent(new CustomEvent('rs-inbox',{detail:INB.n}))},async refresh(){try{const{data,error}=await sb.rpc('inbox_unread');if(!error)INB.set(data)}catch{}}};
 const tabBadge=(b,n)=>{if(!b)return;let i=b.querySelector('.badge');if(!n){i&&i.remove();return}if(!i){i=document.createElement('span');i.className='badge';b.append(i)}if(i.textContent!=n){i.textContent=n;i.classList.remove('pop');void i.offsetWidth;i.classList.add('pop')}};

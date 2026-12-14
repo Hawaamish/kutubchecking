@@ -73,7 +73,8 @@ function mount(host,c,ctx){
     if(done&&!rsv){const w=document.createElement('div');w.innerHTML=rsvHtml;rsv=w.firstElementChild;L.prepend(rsv)}else if(!done&&rsv){rsv.remove();rsv=null}
     const keep=new Set();let prev=rsv;
     M.forEach(m=>{keep.add(m.id);const sg=sigOf(m);let n=nodes.get(m.id);
-      if(!n||n.sg!==sg){const el=build(m);if(n){el.style.animation='none';n.el.replaceWith(el)}n={el,sg};nodes.set(m.id,n)}
+      /* never rebuild a message while its owner is editing it */
+      if(!n||(n.sg!==sg&&!(editing===m.id&&n.el.querySelector('.ed')))){const el=build(m);if(n){el.style.animation='none';n.el.replaceWith(el)}n={el,sg};nodes.set(m.id,n)}
       const at=prev?prev.nextElementSibling:L.firstElementChild;if(n.el!==at)L.insertBefore(n.el,at);prev=n.el});
     nodes.forEach((n,id)=>{if(!keep.has(id)){n.el.remove();nodes.delete(id)}});
     if(M.length!==seen){const first=!seen,mine=M.length&&M[M.length-1].author_id===me.id;seen=M.length;
@@ -86,7 +87,7 @@ function mount(host,c,ctx){
   ta.addEventListener('focus',()=>setTimeout(()=>{const L=q('.msgs');if(L)L.scrollTop=L.scrollHeight},350));
   q('.tgb').onclick=()=>ctl.openAt();q('.at3').onclick=()=>fi.click();fi.onchange=()=>{fi.files[0]&&add(fi.files[0]);fi.value=''};
   ta.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();add(f)}};
-  const send=async()=>{const t=ta.value.trim();if(!t&&!pend.length)return;const sb2=q('.send'),keep=document.activeElement===ta;sb2.disabled=true;
+  const send=async()=>{const t=ta.value.trim(),sb2=q('.send');if(sb2.disabled||(!t&&!pend.length))return;const keep=document.activeElement===ta;sb2.disabled=true;
     const row={callout_id:c.id,author_id:me.id,body:{text:t,files:pend.map(({p,n,m})=>({p,n,m}))},body_text:t,mentions:ctl.mentions()};
     const{data,error}=await sb.from('messages').insert(row).select('id').single();if(error){sb2.disabled=false;return toast(error.message,1)}
     if(pend.length){const{error:ae}=await sb.from('attachments').insert(pend.map(f=>({message_id:data.id,owner_id:me.id,storage_path:f.p,name:f.n,mime:f.m,size_bytes:f.size})));if(ae)toast('Reply sent, but attachment records could not be saved: '+ae.message,1)}

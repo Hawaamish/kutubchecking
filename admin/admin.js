@@ -180,7 +180,7 @@ async function uploadPanel(p){
       const up=(nm,x)=>sb.storage.from('pages').upload(`${row.id}/${nm}.webp`,x.blob,{contentType:'image/webp',upsert:true,cacheControl:'31536000'});
       const rs=await Promise.all([up('thumb',t),up('normal',n),up('zoom',z)]),e2=rs.find(x=>x.error)?.error;
       if(e2){await sb.from('pages').delete().eq('id',row.id);throw e2}
-      const u2=await sb.from('pages').update({thumb_path:`${row.id}/thumb.webp`,normal_path:`${row.id}/normal.webp`,zoom_path:`${row.id}/zoom.webp`,width:n.w,height:n.h}).eq('id',row.id);if(u2.error)throw u2.error}
+      const u2=await sb.from('pages').update({thumb_path:`${row.id}/thumb.webp`,normal_path:`${row.id}/normal.webp`,zoom_path:`${row.id}/zoom.webp`,width:n.w,height:n.h}).eq('id',row.id);if(u2.error){await sb.from('pages').delete().eq('id',row.id);throw u2.error}}
     finally{bmp.close&&bmp.close()}}
   q('#up').onclick=async()=>{const todo=items.filter(i=>i.s==='new'&&!i.st),total=todo.length;let done=0,bad=0,fin=0;busy=true;draw();
     const work=async()=>{for(;;){const i=todo.shift();if(!i)return;i.st='work';draw();
@@ -233,7 +233,10 @@ function tools(el){
   $('#sc',el).onclick=async()=>{try{await rpc('set_admin_code',{p_code:$('#nc',el).value,p_current:$('#cc',el).value||null});toast('Admin edit code saved');$('#nc',el).value=$('#cc',el).value=''}catch(er){fail(er)}};
   $('#mp',el).onclick=()=>App.pwModal('Change your password');
   $('#bk',el).onclick=async e=>{e.target.disabled=true;try{const T=['profiles','projects','batches','pages','researcher_assignments','researcher_assignment_history','reviewer_assignments','edit_requests','marks','callouts','messages','attachments','ink_layers','audit_log'],out={exported_at:new Date().toISOString()};
-      for(const t of T){$('#bs',el).textContent='Reading '+t+'…';let rows=[],from=0;for(;;){const{data,error}=await sb.from(t).select('*').range(from,from+999);if(error){if(t==='researcher_assignment_history')break;throw error}rows.push(...data);if(data.length<1000)break;from+=1000}out[t]=rows}
+      /* a fixed order, or rows can be repeated or missed between blocks of 1000 */
+      const ORD={researcher_assignments:['page_id','researcher_id'],reviewer_assignments:['page_id','reviewer_id'],ink_layers:['page_id','author_id']};
+      for(const t of[...T,'feedback']){$('#bs',el).textContent='Reading '+t+'…';let rows=[],from=0,ord=ORD[t]||['id'];for(;;){let q=sb.from(t).select('*');ord.forEach(c=>q=q.order(c));const{data,error}=await q.range(from,from+999);
+        if(error){if(ord.length&&error.code==='42703'){ord=[];continue}if(t==='researcher_assignment_history'||t==='feedback')break;throw error}rows.push(...data);if(data.length<1000)break;from+=1000}out[t]=rows}
       const a2=document.createElement('a');a2.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));a2.download='tanqeeh-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a2);a2.click();a2.remove();$('#bs',el).textContent='Downloaded';toast('Backup downloaded')}catch(er){fail(er);$('#bs',el).textContent=''}e.target.disabled=false};
 }
 return{home};

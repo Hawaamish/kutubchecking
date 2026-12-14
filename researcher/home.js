@@ -62,7 +62,8 @@ async function home(me,v,again){
     ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}
     <div class="subpad"></div>${total?submitPill(done,total,todo.length):''}`;
   fab(v);
-  v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&R.imgUrl(i.dataset.p).then(u=>i.src=u));
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u)}}),{rootMargin:'250px'});
+  v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&io.observe(i));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
   v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));
   {const k=App.peek();if(k&&rows.some(r=>r.pages.id===k.id))open(k.id)}
