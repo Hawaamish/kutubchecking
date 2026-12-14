@@ -157,3 +157,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
 .ni .nacts button{width:1.7rem;height:1.7rem;border-radius:9px;border:1px solid var(--bd);background:var(--gl2);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
 .ni .nacts button:hover{background:var(--acc);color:#fff}
 @media (hover:none){.ni .nacts{opacity:1;transform:none;position:static;margin-inline-start:.2rem;align-self:center;flex:none}}
+/* admin: four tabs, search box, sub-views */
+.atop{display:flex;gap:.6rem;align-items:flex-start;flex-wrap:wrap}.atop .tabs{max-width:100%}
+#gs{margin-inline-start:auto;flex:0 1 20rem;min-width:11rem;font:inherit;padding:.6rem .9rem;border-radius:14px}#gs[hidden]{display:none}
+.subt{display:flex;gap:.3rem;margin:0 0 .7rem}.subt:empty{display:none}.subt .badge{margin-inline-start:.4rem}

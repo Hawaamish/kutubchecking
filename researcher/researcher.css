@@ -126,3 +126,7 @@ body.zen .glass{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .sub-all,.sub-r{display:flex;align-items:center;gap:.6rem;padding:.55rem .7rem;border:1px solid var(--bd);border-radius:12px;cursor:pointer;min-height:44px}
 .sub-r span:first-of-type{flex:1}.sub-all input,.sub-r input{width:1.15rem;height:1.15rem;flex:none}
 .sub-w{color:#b45309;margin:.2rem 0}body.night .sub-w{color:#fbbf24}.chip.warn{color:#b45309}
+/* "More" tray above the four main tools */
+.tb .pc{font:inherit;font-weight:600;font-size:.85rem;background:none;border:0;color:inherit;cursor:pointer}
+.tbm{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(5rem + env(safe-area-inset-bottom,0px));z-index:6;display:grid;grid-template-columns:repeat(4,minmax(4rem,1fr));gap:.2rem;padding:.4rem;border-radius:18px;width:max-content;max-width:calc(100% - 1rem)}
+.tbm[hidden]{display:none}.vw.idle .tbm{opacity:0;pointer-events:none}

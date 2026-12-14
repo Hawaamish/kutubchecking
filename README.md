@@ -8,16 +8,8 @@ Page research and review app. Plain HTML/JS on Cloudflare Pages, database on Sup
 - `researcher/`, `review/`, `admin/` one folder per role
 - `supabase/` database scripts (not used by the website)
 
-## Database scripts
-Run in Supabase > SQL Editor, in this order. All are safe to run again.
-1. `update.sql`
-2. `update2.sql`
-3. `feedback.sql`
-4. `update3.sql`
-5. `update4.sql`
-6. `update5.sql`
-7. `update6.sql` (run again after any re-run of `update2.sql`)
-8. `update7.sql` (speed)
+## Database script
+Run `supabase/schema.sql` in Supabase > SQL Editor. It is safe to run again.
 
 These are updates to an existing database. The original tables, the `ignore_thread` function and the
 `manage-user` edge function are not in this repository.
@@ -40,11 +32,11 @@ LOGIN
   One sign-in page for everyone. Admin invites people from  People > Invite person.
 
 EMAIL (only used to send new passwords)
-  The admin chooses the sender address inside the app: Tools > Email for passwords > Sender email > Save.
+  The admin chooses the sender address inside the app: Settings > Email for passwords > Sender email > Save.
   1. Make sure that mailbox can send mail. For Gmail / Google Workspace create an App password
      (Google Account > Security > 2-Step Verification > App passwords).
   2. Supabase > Edge Functions > Secrets, add:
-       SMTP_USER = the same address you save in Tools
+       SMTP_USER = the same address you save in Settings
        SMTP_PASS = (the app password)
        SMTP_HOST = smtp.gmail.com
        SMTP_PORT = 465
@@ -53,7 +45,7 @@ EMAIL (only used to send new passwords)
        const fromEmail = s?.value?.from_email || Deno.env.get('SMTP_USER')
        const fromName  = s?.value?.from_name  || 'Research Space'
        // then send with  from: `${fromName} <${fromEmail}>`   ("admin" is the service-role client already in that function)
-  4. In the admin console open Tools > "Send test email to me".
+  4. In the admin console open Settings > "Send test email to me".
   Until this is done the admin sees the temporary password on screen instead, to share by hand.
   The old "notify-tag" edge function is no longer used (alerts are in the app only) and can be deleted.
 

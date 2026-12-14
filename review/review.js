@@ -90,15 +90,12 @@ async function open(id,opts={}){
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;g('#sv').setAttribute('width',V.W+2*MG);g('#sv').setAttribute('height',V.H+MT+MB);
   const col=a=>esc(V.who[a]?.color||'#888'),nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';
-  let tq=0,zs=0;const pcEl=g('#pc');
-  const setT=()=>{if(V.zl&&V.s!==zs){zs=V.s;try{localStorage.setItem('rv.zoom',V.s)}catch{}}
-    if(tq)return;tq=requestAnimationFrame(()=>{tq=0;wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;pcEl.textContent=Math.round(V.s*100)+'%'})};
-  const zoomAt=(f,cx,cy)=>{const n=Math.min(6,Math.max(.1,V.s*f)),k=n/V.s;V.tx=cx-(cx-V.tx)*k;V.ty=cy-(cy-V.ty)*k;V.s=n;setT()};
+  const pcEl=g('#pc');
+  const Z=App.stage({V,stg,wd,pc:pcEl,key:'rv.zoom'}),{setT,zoomAt}=Z;
   const mark=c=>V.mk.find(x=>x.id===c.mark_id),vis=c=>V.on[c.author_id]&&mark(c);
   const cards=()=>[...cds.values()].filter(e=>!e.classList.contains('leave'));
   /* page only (phones), or the page with every note around it */
-  const fit=m=>{const r=stg.getBoundingClientRect(),pw=(m??V.fm)===1;V.fm=pw?1:0;const ex=Geo.extent(cards(),V.W,V.H,pw),p=pw?0:14,x0=ex.x0-p,x1=ex.x1+p,y0=ex.y0-p,y1=ex.y1+p,ww=x1-x0,hh=y1-y0;
-    V.s=Math.min(r.width/ww,(r.height-62-(App.compact()?120:104))/hh);V.tx=(r.width-ww*V.s)/2-x0*V.s;V.ty=62+(r.height-62-(App.compact()?120:104)-hh*V.s)/2-y0*V.s;setT()};
+  const fit=m=>Z.fit(m,cards());
   const sh=(m,c)=>{const[x,y,w,h]=Geo.bb(m,V.W),a=`stroke="${c}" stroke-width="3.4" fill="none" stroke-linecap="round"`;
     return m.kind==='circle'?`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`:m.kind==='box'?`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`:`<line ${a} x1="${MG+m.geometry.x1*V.W}" y1="${MT+m.geometry.y1*V.W}" x2="${MG+m.geometry.x2*V.W}" y2="${MT+m.geometry.y2*V.W}"/>`};
   /* ---- svg: ink, shapes (no number badges), branches ---- */
@@ -129,14 +126,7 @@ async function open(id,opts={}){
   stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2,.vpop'))return;
     const h=hitAt(ev,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return;const c=h.i;
     toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450)});
-  function frame(c){const m=mark(c),e=cds.get(c.id);if(!m||!e)return;const r=stg.getBoundingClientRect(),b=Geo.bb(m,V.W),pad=28;
-    if(V.zl){const x=b[0]+b[2]/2,y=b[1]+b[3]/2,sx=V.tx+x*V.s,sy=V.ty+y*V.s,bot=r.height-(App.compact()?150:130);
-      if(sx<0||sx>r.width||sy<60||sy>bot){V.tx=r.width/2-x*V.s;V.ty=(60+bot)/2-y*V.s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430)}return}
-    const
-      x0=Math.min(b[0],e.offsetLeft)-pad,y0=Math.min(b[1],e.offsetTop)-pad,x1=Math.max(b[0]+b[2],e.offsetLeft+e.offsetWidth)+pad,y1=Math.max(b[1]+b[3],e.offsetTop+e.offsetHeight)+pad,
-      availH=r.height-(App.compact()?150:130),fitS=Math.min(r.width/(x1-x0),availH/(y1-y0),1.4),s=V.s>fitS?fitS:(App.compact()&&V.s<.6?Math.min(fitS,.8):V.s);
-    const sx0=V.tx+x0*s,sx1=V.tx+x1*s,sy0=V.ty+y0*s,sy1=V.ty+y1*s;if(s===V.s&&sx0>=0&&sx1<=r.width&&sy0>=0&&sy1<=availH+60)return;
-    V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=availH/2+8-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430)}
+  function frame(c){const m=mark(c),e=cds.get(c.id);if(m&&e)Z.frame(Geo.bb(m,V.W),e)}
   function toggle(cid,force,bulk){const c=V.co.find(x=>x.id===cid);if(!c)return;const on=force??!V.open.has(cid);on?V.open.add(cid):V.open.delete(cid);V.sel=on?cid:(V.sel===cid?null:V.sel);const e=cardEl(c);fill(e,c);if(on&&!bulk)seen(c);if(on&&!e._t){e._t=1;thread(e.querySelector('.thr'),c)}layout();if(on){frame(c);setTimeout(()=>{if(V.sel===cid)frame(c)},400)}}
   function cardEl(c){let e=cds.get(c.id);if(e)return e;e=document.createElement('div');e.className='card2 rc';e.style.setProperty('--c',col(c.author_id));
     e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="stz" hidden title="You were tagged in this thread">${icon('star',16)}</span><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${icon('check',16)}</span><span class="who">${esc(nm(c.author_id))}</span><span class="sp"></span><span class="chip st"></span><button class="ib ex" title="Enlarge" aria-label="Enlarge"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span style="margin-inline-start:.25rem;font-size:.75rem">Enlarge</span></button></div><div class="cbody"><div class="pvr"><span class="mst" hidden title="Attachments: tap to enlarge"></span><div class="pv" dir="auto"></div></div><div class="rx"><div><div class="rcnote"><div class="nt" dir="auto"></div><div class="fl"></div></div>${App.me.role==='admin'?'<button class="ib ae" title="Edit this note (needs your admin code)">Edit as admin</button>':''}<div class="thr"></div></div></div></div>`;
@@ -179,13 +169,13 @@ async function open(id,opts={}){
   g('#oa').onclick=()=>{V.co.filter(vis).forEach(c=>toggle(c.id,true,1));V.sel=null;layout()};g('#ca').onclick=()=>{[...V.open].forEach(i=>toggle(i,false))};
   const dp=g('#dp');dp&&(dp.onclick=async()=>{if(await Danger.deletePage(pageId,pg.page_number)){document.dispatchEvent(new CustomEvent('rs-page-deleted',{detail:pageId}));ov.close()}});
   g('#hd').onclick=e=>e.currentTarget.classList.toggle('on',el.classList.toggle('hideall'));
-  g('#zi').onclick=()=>{const r=stg.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};g('#zo').onclick=()=>{const r=stg.getBoundingClientRect();zoomAt(.8,r.width/2,r.height/2)};g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
-  g('#zl').onclick=e=>{V.zl=!V.zl;zs=0;e.currentTarget.classList.toggle('on',V.zl);try{V.zl?localStorage.setItem('rv.zoom',V.s):localStorage.removeItem('rv.zoom')}catch{}if(V.zl)zs=V.s;toast(V.zl?'Zoom locked':'Zoom unlocked')};
-  stg.onwheel=e=>{e.preventDefault();const r=stg.getBoundingClientRect();if(e.ctrlKey||e.metaKey||(e.deltaX===0&&Number.isInteger(e.deltaY)&&Math.abs(e.deltaY)>=50))zoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),e.clientX-r.left,e.clientY-r.top);else{V.tx-=e.deltaX;V.ty-=e.deltaY;setT()}};
+  g('#zi').onclick=()=>Z.zoomBy(1.25);g('#zo').onclick=()=>Z.zoomBy(.8);g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
+  g('#zl').onclick=e=>{V.zl=!V.zl;e.currentTarget.classList.toggle('on',V.zl);try{V.zl?localStorage.setItem('rv.zoom',V.s):localStorage.removeItem('rv.zoom')}catch{}toast(V.zl?'Zoom locked':'Zoom unlocked')};
+  stg.onwheel=Z.wheel;
   stg.onpointerdown=e=>{el.querySelector('.vpop')?.remove();stg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
-    if(ptr.size===2){drag=null;const[a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:V.s,tx:V.tx,ty:V.ty,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2}}else drag={x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,m:0}};
+    if(ptr.size===2){drag=null;const[a,b]=[...ptr.values()];pinch=Z.pinchStart(a,b)}else drag={x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,m:0}};
   stg.onpointermove=e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pinch&&ptr.size===2){const[a,b]=[...ptr.values()],r=stg.getBoundingClientRect(),n=Math.min(6,Math.max(.1,pinch.s*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d)),k=n/pinch.s;V.tx=(a[0]+b[0])/2-r.left-(pinch.cx-r.left-pinch.tx)*k;V.ty=(a[1]+b[1])/2-r.top-(pinch.cy-r.top-pinch.ty)*k;V.s=n;setT();return}
+    if(pinch&&ptr.size===2){const[a,b]=[...ptr.values()];Z.pinchMove(pinch,a,b);return}
     if(drag){V.tx=drag.tx+e.clientX-drag.x;V.ty=drag.ty+e.clientY-drag.y;drag.m=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);setT()}};
   stg.onpointerup=stg.onpointercancel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;const d=drag;drag=null;
     if(d&&d.m<5){const r=stg.getBoundingClientRect(),x=(e.clientX-r.left-V.tx)/V.s,y=(e.clientY-r.top-V.ty)/V.s,pad=12/V.s;
@@ -226,7 +216,7 @@ async function open(id,opts={}){
     .subscribe();
   people();layout();fit();
   /* a locked zoom stays the same on every page */
-  {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;zs=z;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
+  {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
   {const k=App.take(id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id,V}}
   if(opts.cid)goTo(opts.cid);
 }

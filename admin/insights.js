@@ -1,4 +1,4 @@
-/* Admin overview: one card per job, like Tools. Opening a card shows that job alone, with a way back. */
+/* Admin overview: one card per job, like Settings. Opening a card shows that job alone, with a way back. */
 const Insights=(()=>{
 const {sb,$,esc,ago,icon,toast}=App;
 async function all(t,cols,order){const out=[];for(let f=0;;f+=1000){let q=sb.from(t).select(cols);if(order)q=q.order(order);const{data,error}=await q.range(f,f+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}}
@@ -74,7 +74,7 @@ function home(el){
     <div class="glass card ovc flat"><span class="ovt"><span class="ti">${icon('disk',20)}</span><b>Storage</b></span><div class="ovst small muted">Checking…</div></div></div>`;
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='search'?ctx.search():go(b.dataset.go));
   const st=el.querySelector('.ovst');
-  App.rpc('usage_report').then(u=>{const l=u.at(-1)||{};st.innerHTML=meter('Images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{st.textContent='Run supabase/update3.sql to see storage.'});
+  App.rpc('usage_report').then(u=>{const l=u.at(-1)||{};st.innerHTML=meter('Images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{st.textContent='Run supabase/schema.sql to see storage.'});
 }
 const who=(D,list,key,withStatus)=>list.map(x=>(D.name.get(x[key])||'?')+(withStatus?` <span class="muted">(${esc(x.status)})</span>`:'')).join(', ')||'<span class="muted">nobody</span>';
 function pagesView(el){

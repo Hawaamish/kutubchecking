@@ -3,7 +3,7 @@
 const Assign=(()=>{
 const{sb,$,esc,toast,rpc,icon}=App,fail=e=>toast(e.message||String(e),1);
 const LAB={assigned:'Not started',draft:'In progress',submitted:'Submitted',reopened:'Editing again'};
-const NEED='Run supabase/update2.sql in Supabase first (see README).';
+const NEED='Run supabase/schema.sql in Supabase first (see README).';
 const missing=e=>/function|relation|column|schema cache|does not exist/i.test(e?.message||'');
 const mist=e=>fail(missing(e)?new Error(NEED):e);
 /* PostgREST returns at most 1000 rows; read all pages of a query */
@@ -99,9 +99,9 @@ async function researcher(host,p,refresh){
   act('all',()=>mark(()=>true));act('none',()=>mark(()=>false));
   act('rng',()=>{const f=+q('#sf').value||0,t=+q('#st').value||1e9;mark(r=>r.pages.page_number>=f&&r.pages.page_number<=t)});
   act('rem',()=>remindOne(p,rows.some(pend)?`You still have ${rows.filter(pend).length} page${rows.filter(pend).length===1?'':'s'} to finish. ${DEFAULT_MSG}`:DEFAULT_MSG));
-  const NEED6='Hiding needs the database update: run supabase/update6.sql once in Supabase. Nothing was changed.';
+  const NEED6='Hiding needs the database update: run supabase/schema.sql once in Supabase. Nothing was changed.';
   act('take',()=>{const n=A.size,who=esc(p.full_name||p.email);ask(`Take back ${n} page${n===1?'':'s'}?`,`<p class="muted small">They leave ${who}'s list. Their notes are kept, and you can give the pages back later.</p>
-    <label class="check hidechk"><input type="checkbox" id="hd" ${canHide?'':'disabled'}><span><b>Also hide from ${who}</b><span class="muted small">${canHide?'The pages will not appear under “Previous pages”. You can show them again later.':'Run supabase/update6.sql to turn this on.'}</span></span></label><input id="nt" placeholder="Short message for them (optional)">`,'Take back',async m=>{
+    <label class="check hidechk"><input type="checkbox" id="hd" ${canHide?'':'disabled'}><span><b>Also hide from ${who}</b><span class="muted small">${canHide?'The pages will not appear under “Previous pages”. You can show them again later.':'Run supabase/schema.sql to turn this on.'}</span></span></label><input id="nt" placeholder="Short message for them (optional)">`,'Take back',async m=>{
     const hide=m.querySelector('#hd').checked,args={p_researcher:p.id,p_pages:[...A],p_note:m.querySelector('#nt').value.trim()||null};
     try{await rpc(hide?'take_back_pages_hidden':'take_back_pages',args)}catch(e){if(hide&&missing(e))return toast(NEED6,1);throw e}
     toast(`${n} page${n===1?'':'s'} taken back${hide?' and hidden':''}`);refresh()})});

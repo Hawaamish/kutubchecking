@@ -1,21 +1,27 @@
-/* Admin workspace: Inbox (requests + submissions), Threads, People (invite / passwords), Pages (projects, revisions, upload, assign), Tools. */
+/* Admin workspace: Inbox (requests, submissions, threads), Pages (manage, overview), People (accounts, team), Settings (tools, usage). */
 const Admin=(()=>{
 const{sb,$,esc,toast,rpc,icon,ago}=App;
 const PAL=['#E63946','#F4A261','#E9C46A','#2A9D8F','#457B9D','#8E44AD','#E83E8C','#16A085','#D35400','#2C3E50','#6C5CE7','#00B894','#FD79A8','#0984E3','#B8860B','#7F8C8D','#6D28D9'];
 const S={people:[],projects:[],batches:[],tab:'inbox',batch:null,pop:false};
 const fail=e=>toast(e.message||String(e),1);
 const initials=Mention.initials;
+/* four tabs: [icon, label, views]. S.tab still names the view on screen. */
+const GROUPS={inbox:['inbox','Inbox',[['inbox','Requests'],['threads','Threads']]],pages:['layers','Pages',[['pages','Manage'],['overview','Overview']]],
+  people:['users','People',[['people','Accounts'],['team','Team']]],settings:['disk','Settings',[['settings']]]};
+const groupOf=t=>Object.keys(GROUPS).find(k=>GROUPS[k][2].some(x=>x[0]===t));
+const threadBadge=()=>{App.tabBadge($('#sub [data-v=threads]'),App.inbox.n);App.tabBadge($('#tabs [data-t=inbox]'),(S.n||0)+(App.inbox.n||0))};
 const L={};const on=(ev,fn)=>{document.removeEventListener(ev,L[ev]);L[ev]=fn;document.addEventListener(ev,fn)};
 
 function home(me,v){
-  const TABS=[['inbox',icon('inbox',16)+'Inbox'],['threads',icon('at',16)+'Threads'],['search',icon('search',16)+'Search'],['team',icon('users',16)+'Team'],['people','People'],['pages','Pages'],['usage','Usage'],['overview','Overview'],['tools','Tools']];
-  v.innerHTML=`<nav class="tabs glass" id="tabs">${TABS.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('')}</nav><section id="panes"></section>`;
-  S.select=App.tabbar($('#tabs'));$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+  v.innerHTML=`<div class="atop"><nav class="tabs glass" id="tabs">${Object.entries(GROUPS).map(([k,g])=>`<button data-t="${k}">${icon(g[0],16)}${g[1]}</button>`).join('')}</nav>
+    <input type="search" id="gs" class="glass" dir="auto" placeholder="Search notes and pages" aria-label="Search notes and pages"></div><nav class="subt" id="sub"></nav><section id="panes"></section>`;
+  $('#gs').onkeydown=e=>{if(e.key==='Enter'){Search.set(e.target.value);e.target.value='';show('search')}};
+  S.select=App.tabbar($('#tabs'));$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t));  /* a group's key is also its first view */
   S.cur=S.tab;try{history.replaceState({tab:S.tab},'')}catch{}
   if(!S.pop){S.pop=true;addEventListener('popstate',e=>{if(App.popped||document.querySelector('.vw')||document.querySelector('.mdl'))return;const t=e.state&&e.state.tab;if(t&&document.getElementById('tabs'))show(t,true)})}
   load().then(()=>{show(S.tab,true);badge()});
   on('rs-notify',()=>{badge();if(S.tab==='inbox'&&$('#pane'))inbox($('#pane'));else if(S.tab!=='threads')App.inbox.refresh()});
-  on('rs-inbox',()=>{const b=$('#tabs [data-t=threads]');b&&App.tabBadge(b,App.inbox.n)});
+  on('rs-inbox',threadBadge);
   on('rs-page-deleted',()=>{if(S.tab==='pages'&&$('#grid'))grid()});
   App.inbox.refresh();
 }
@@ -25,14 +31,16 @@ async function load(){
 }
 function show(t,nopush){
   S.tab=t;if(!nopush&&t!==S.cur){try{history.pushState({tab:t},'')}catch{}}S.cur=t;Hub.unmount();
-  S.select(t);badge();App.tabBadge($('#tabs [data-t=threads]'),App.inbox.n);
-  const R_={inbox,threads:p=>Hub.mount(p),search:p=>Search.mount(p),team:p=>Assign.team(p,S.people),people,pages,tools,usage:p=>Usage.mount(p),overview:p=>Insights.mount(p,{fresh:!nopush,search:()=>show('search')})};
+  const g=groupOf(t),subs=g?GROUPS[g][2]:[];S.select(g);
+  $('#gs').hidden=t==='search';$('#sub').innerHTML=subs.length>1?subs.map(([k,l])=>`<button type="button" class="fb ${k===t?'on':''}" data-v="${k}">${l}</button>`).join(''):'';
+  $('#sub').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));threadBadge();badge();
+  const R_={inbox,threads:p=>Hub.mount(p),search:p=>Search.mount(p),team:p=>Assign.team(p,S.people),people,pages,settings:p=>{tools(p);Usage.mount(p)},overview:p=>Insights.mount(p,{fresh:!nopush,search:()=>show('search')})};
   return App.swap($('#panes'),'pane',R_[t]);
 }
 /* ----- badge: one small request for all three counts ----- */
 async function badge(){
   let c;try{c=await rpc('admin_counts')}catch{return}
-  const n=(c.edits||0)+(c.passwords||0)+(c.submitted||0)+(c.feedback||0);App.tabBadge($('#tabs [data-t=inbox]'),n);App.notify.setExtra((c.edits||0)+(c.passwords||0));  /* feedback already counts in the bell */
+  const n=(c.edits||0)+(c.passwords||0)+(c.submitted||0)+(c.feedback||0);S.n=n;threadBadge();App.notify.setExtra((c.edits||0)+(c.passwords||0));  /* feedback already counts in the bell */
 }
 /* ----- Inbox ----- */
 async function inbox(el){
@@ -53,7 +61,7 @@ async function inbox(el){
   ${need?'':'<div class="glass card empty">You are all caught up.</div>'}</div>
   <div class="sec">Researcher feedback · ${open}</div><div class="ixl fbk">
   ${F.map(f=>row(f.who,`${nm(f.who)} sent ${f.category==='other'?'feedback':'a '+esc(f.category)}`,`${ago(f.created_at)}${f.resolved_at?' · done':''}`,f.message,
-    `<button class="btn" data-fb="${f.id}" data-done="${f.resolved_at?0:1}">${f.resolved_at?'Reopen':'Mark done'}</button>`,!f.resolved_at)).join('')||`<div class="glass card empty">${fb.error?'Feedback could not be loaded. Run supabase/feedback.sql once.':'No feedback yet.'}</div>`}</div>
+    `<button class="btn" data-fb="${f.id}" data-done="${f.resolved_at?0:1}">${f.resolved_at?'Reopen':'Mark done'}</button>`,!f.resolved_at)).join('')||`<div class="glass card empty">${fb.error?'Feedback could not be loaded. Run supabase/schema.sql once.':'No feedback yet.'}</div>`}</div>
   <div class="sec">Recently submitted</div><div class="ixl">
   ${U.map(n=>row({color:'#2A9D8F',full_name:'✓'},esc(n.title),ago(n.created_at),'',n.payload?.page_id?`<button class="btn" data-v="${n.payload.page_id}">View page</button>`:'',!n.read_at,n.id)).join('')||'<div class="glass card empty">No submissions yet.</div>'}</div>`;
   const done=async f=>{try{await f();await badge();inbox(el)}catch(e){fail(e)}};
@@ -99,7 +107,7 @@ function editPerson(u){
     if(error)return fail(error.message.includes('profiles_color')?new Error('That colour is already taken'):error);m.close();toast('Saved');await load();people($('#pane'))};
 }
 function invite(){
-  const m=App.modal(`<div class="list"><h2>Invite a person</h2><p class="muted small">A temporary password is emailed to them (see Tools → Email for the sender address). They choose their own password at first sign-in and can set it only once.</p>
+  const m=App.modal(`<div class="list"><h2>Invite a person</h2><p class="muted small">A temporary password is emailed to them (see Settings → Email for the sender address). They choose their own password at first sign-in and can set it only once.</p>
   <input id="nm" placeholder="Full name"><input id="em" type="email" placeholder="Email"><select id="ro"><option value="researcher">Researcher</option><option value="reviewer">Reviewer</option><option value="admin">Admin</option></select>
   <div><div class="small muted" style="margin-bottom:.35rem">Their colour on pages and notes</div><div class="sws">${swatches()}</div></div>
   <div class="row"><button class="btn primary" id="ok">Create access</button><button class="btn" id="cx">Cancel</button></div></div>`);
@@ -206,7 +214,7 @@ async function assignPanel(p){
     e.target.disabled=true;
     try{let n=0;
       if(rid.length){n+=await rpc('assign_pages',{p_batch:S.batch,p_from:f,p_to:t,p_users:rid,p_role:'researcher'});
-        try{await rpc('after_assign',{p_batch:S.batch,p_from:f,p_to:t,p_users:rid,p_due:$('#du').value||null})}catch(er){toast('Pages assigned, but the due date and alert need the database update: run supabase/update2.sql',1)}}
+        try{await rpc('after_assign',{p_batch:S.batch,p_from:f,p_to:t,p_users:rid,p_due:$('#du').value||null})}catch(er){toast('Pages assigned, but the due date and alert need the database update: run supabase/schema.sql',1)}}
       if(vid.length)n+=await rpc('assign_pages',{p_batch:S.batch,p_from:f,p_to:t,p_users:vid,p_role:'reviewer'});
       toast(n?`${n} assignment${n===1?'':'s'} added`:'Everyone was already assigned');grid()}catch(er){fail(er)}e.target.disabled=false};
 }
@@ -225,7 +233,7 @@ function tools(el){
   <div class="glass card list"><h2><span class="ti">${icon('layers',20)}</span>Backup</h2><p class="muted small">Downloads every note, thread, assignment and the history log as one file. Page images are not included. Keep the file somewhere safe, for example your Google Drive.</p><div class="row"><button class="btn" id="bk">Download backup</button><span class="small muted" id="bs"></span></div></div>
   <div class="glass card list dz"><h2><span class="ti">${icon('trash',20)}</span>Danger zone</h2><p class="muted small">Erases every project, page image, note, thread, assignment and notification so you can start from new. People (accounts) and your admin code stay. It needs your admin code and cannot be undone, so download a backup first.</p><div class="row"><button class="btn bad" id="wp">${icon('trash',15)} Erase all data and start new</button></div></div></div>`;
   $('#wp',el).onclick=async()=>{if(await Danger.wipeAll()){await App.beforeReload();location.reload()}};
-  rpc('get_mail_settings').then(s=>{$('#mf',el).value=s?.from_email||'';$('#mn',el).value=s?.from_name||''}).catch(()=>{$('#ti',el).innerHTML='<span class="muted">Run the database update (supabase/update.sql) to save a sender address.</span>'});
+  rpc('get_mail_settings').then(s=>{$('#mf',el).value=s?.from_email||'';$('#mn',el).value=s?.from_name||''}).catch(()=>{$('#ti',el).innerHTML='<span class="muted">Run the database update (supabase/schema.sql) to save a sender address.</span>'});
   $('#ms',el).onclick=async e=>{e.target.disabled=true;try{await rpc('set_mail_settings',{p_from_email:$('#mf',el).value.trim(),p_from_name:$('#mn',el).value.trim()});toast('Sender saved')}catch(er){fail(er)}e.target.disabled=false};
   $('#sd',el).onclick=App.notify.settings;$('#sp',el).onclick=()=>App.notify.play({force:1});
   $('#up',el).onclick=async e=>{e.target.disabled=true;try{await rpc('push_update',{p_version:Date.now().toString(36),p_required:$('#ur',el).checked,p_note:$('#un',el).value.trim()||null});toast('Update pushed')}catch(er){fail(er)}e.target.disabled=false};

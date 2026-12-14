@@ -2,7 +2,7 @@
    Each one asks for the admin code, and the server checks it again before it deletes anything. */
 const Danger=(()=>{
 const{sb,esc,toast,rpc}=App;
-const why=r=>r.reason==='locked'?'Too many wrong codes. Try again in 15 minutes.':r.reason==='no_code_set'?'You have not created an admin code yet. Create it in Tools → Your admin edit code.':`Wrong code.${r.attempts_left!=null?` ${r.attempts_left} tries left.`:''}`;
+const why=r=>r.reason==='locked'?'Too many wrong codes. Try again in 15 minutes.':r.reason==='no_code_set'?'You have not created an admin code yet. Create it in Settings → Your admin edit code.':`Wrong code.${r.attempts_left!=null?` ${r.attempts_left} tries left.`:''}`;
 /* o = {title, body, action, phrase?}; call(code) returns {ok,...}. Resolves with the result, or null if cancelled. */
 function guard(o,call){return new Promise(res=>{
   const m=App.modal(`<form class="list dng"><h2>${esc(o.title)}</h2>${o.body||''}

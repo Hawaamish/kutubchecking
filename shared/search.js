@@ -85,5 +85,5 @@ async function mount(el){
   draw();
   if(matchMedia('(pointer:fine)').matches)setTimeout(()=>inp.focus(),250);
 }
-return{mount};
+return{mount,set:q=>{S.q=q}};
 })();
