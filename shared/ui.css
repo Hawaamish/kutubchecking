@@ -4,13 +4,13 @@
 .swap{display:grid;grid-template-columns:minmax(0,1fr);position:relative}
 .swap>.tp{grid-area:1/1;min-width:0;align-self:start}
 .swap>.stage{visibility:hidden;opacity:0;pointer-events:none}
-.swap>.going{pointer-events:none;opacity:.55;transition:opacity .2s .16s}
-.swap>.leaving{position:absolute;inset:0 0 auto;opacity:0;transition:opacity .18s;z-index:0}
-.swap>.enter{animation:tp-in .28s cubic-bezier(.2,.8,.2,1)}
+.swap>.going{pointer-events:none;opacity:.55;transition:opacity .1s .06s}
+.swap>.leaving{position:absolute;inset:0 0 auto;opacity:0;transition:opacity .1s;z-index:0}
+.swap>.enter{animation:tp-in .16s cubic-bezier(.2,.8,.2,1)}
 @keyframes tp-in{from{opacity:0;transform:translateY(6px)}}
 .tabs.slid{position:relative}
 .tabs.slid button{z-index:1}.tabs.slid button.on{background:transparent}
-.tpill{position:absolute;left:0;top:0;border-radius:10px;background:var(--gl2);box-shadow:0 2px 8px rgba(0,0,0,.18);transition:transform .28s cubic-bezier(.2,.8,.2,1),width .28s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.tpill{position:absolute;left:0;top:0;border-radius:10px;background:var(--gl2);box-shadow:0 2px 8px rgba(0,0,0,.18);transition:transform .18s cubic-bezier(.2,.8,.2,1),width .18s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 /* rows no longer replay their entrance each time a list redraws */
 .ixr,.hrow.fresh{animation:none}
 .pc2 img[src]{animation:img-in .3s ease}
@@ -78,3 +78,13 @@ i.s-work{background:#e8913a}i.s-review{background:#8b7cff}i.s-final{background:#
 
 /* confirm boxes must sit above the Team side panel (it uses 250) */
 .mdl{z-index:300}
+
+/* ---- chat: messages rest just above the type box, and a sent one pops in like a bubble ---- */
+.hdet .thr .msgs,.bub .bb>.thr .msgs,.hubd .thr .msgs{flex-grow:1}
+.msgs.msgs.msgs>:first-child{margin-top:auto}
+.msgs>.msg.sent{transform-origin:100% 100%;animation:bubblePop .34s cubic-bezier(.3,1.5,.5,1),bubbleRing 1s .2s ease-out}
+[dir=rtl] .msgs>.msg.sent{transform-origin:0 100%}
+.msgs>.msg.pending{opacity:.72}.msg.pending .mh button{visibility:hidden}
+@keyframes bubblePop{from{opacity:0;transform:translateY(16px) scale(.6)}}
+@keyframes bubbleRing{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c,var(--acc)) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+.bub .bb>.thr .msgs{padding-bottom:.6rem}

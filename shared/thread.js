@@ -35,7 +35,7 @@ function strip(host,files,loc={},max=3){const L=files||[],sg=L.map(f=>f.p).join(
     i.onerror=retry;host.append(i);
     (async()=>{try{i.src=loc[f.p]||await signed(f.p,3600)}catch{broken()}})()});
   const c=document.createElement('span');c.className='mc';c.title=L.length+' attachment'+(L.length===1?'':'s');c.innerHTML=(L.some(isAud)?Voice.icon('mic',12):'')+App.icon('clip',12)+'<b>'+L.length+'</b>';host.append(c)}
-async function load(c){const{data,error}=await sb.from('messages').select('id,author_id,body,body_text,mentions,created_at,edited_at,deleted_at').eq('callout_id',c.id).order('created_at');if(error)throw error;c.msgs=data||[]}
+async function load(c){const{data,error}=await sb.from('messages').select('id,author_id,body,body_text,mentions,created_at,edited_at,deleted_at').eq('callout_id',c.id).order('created_at');if(error)throw error;const got=data||[],have=new Set(got.map(m=>m.id));c.msgs=got.concat((c.msgs||[]).filter(m=>m.pending&&!have.has(m.id)))}
 /* ctx = {pageId, team():[profiles], col(id), nm(id), who?(id), loc:{}, changed(c)} */
 function mount(host,c,ctx){
   c.rf=c.rf||new Set();let pend=[],editing=null,ctl=null,seen=0;
@@ -58,6 +58,14 @@ function mount(host,c,ctx){
   const head=()=>{const team=ctx.team(),done=c.status==='resolved';host.classList.toggle('is-resolved',done);const sg=[c.status,c.assigned_to,team.map(p=>p.id+(p.full_name||p.email)).join('|')].join('~');if(sg===hsig)return;hsig=sg;q('.tr-h').innerHTML=`<span class="chip st-${esc(c.status)}">${done?tick(13)+' ':''}${esc(stText[c.status]||c.status)}</span><select class="asg" title="Assign"><option value="">Unassigned</option>${team.map(p=>`<option value="${p.id}" ${p.id===c.assigned_to?'selected':''}>${esc(p.full_name||p.email)}</option>`).join('')}</select><button class="btn rs">${done?'Reopen':'Resolve'}</button>`;
     q('.asg').onchange=async ev=>{const v=ev.target.value||null,{error}=await sb.from('callouts').update({assigned_to:v}).eq('id',c.id);if(error){ev.target.value=c.assigned_to||'';return toast(error.message,1)}c.assigned_to=v;toast(v?'Thread assigned':'Unassigned');changed()};
     q('.rs').onclick=async()=>{const to=c.status==='resolved'?((c.msgs||[]).length?'in_discussion':'open'):'resolved',{error}=await sb.from('callouts').update({status:to}).eq('id',c.id);if(error)return toast(error.message,1);c.status=to;changed()}};
+  /* bring the newest message to just above the type box, in every scrolling layer around it (thread, pop-up, inbox pane) */
+  let pinUntil=0;const calm=matchMedia('(prefers-reduced-motion:reduce)');
+  const pin=smooth=>{for(let n=q('.msgs');n&&n!==document.body;n=n.parentElement){const o=getComputedStyle(n).overflowY;
+    if(o==='auto'||o==='scroll'){const glide=smooth&&!calm.matches;
+      /* from far up, jump to within half a screen first so the glide is short */
+      if(glide&&n.scrollHeight-n.scrollTop-n.clientHeight*1.5>0)n.scrollTo({top:n.scrollHeight-n.clientHeight*1.5,behavior:'instant'});
+      n.scrollTo({top:n.scrollHeight,behavior:glide?'smooth':'instant'})}if(n.matches('.bub,.hdet,.hubd,.card2,.vw'))break}};
+  q('.msgs').addEventListener('load',()=>{if(Date.now()<pinUntil)pin()},true);   /* pictures that finish loading must not push it away */
   /* messages */
   const nodes=new Map(),rsvHtml=`<div class="rsv">${tick(16)}<span>Resolved. This thread is no longer in discussion.</span></div>`;
   const sigOf=m=>m.deleted_at?'x':[m.body_text,m.edited_at||'',ago(m.created_at),(m.mentions||[]).map(i=>person(i)?.color||'').join(','),(m.body?.files||[]).map(f=>f.p).join(','),editing===m.id?'E':'',col(m.author_id),nm(m.author_id)].join('\u0001');
@@ -80,10 +88,11 @@ function mount(host,c,ctx){
     M.forEach(m=>{keep.add(m.id);const sg=sigOf(m);let n=nodes.get(m.id);
       /* never rebuild a message while its owner is editing it */
       if(!n||(n.sg!==sg&&!(editing===m.id&&n.el.querySelector('.ed')))){const el=build(m);if(n){el.style.animation='none';n.el.replaceWith(el)}n={el,sg};nodes.set(m.id,n)}
+      n.el.classList.toggle('pending',!!m.pending);
       const at=prev?prev.nextElementSibling:L.firstElementChild;if(n.el!==at)L.insertBefore(n.el,at);prev=n.el});
     nodes.forEach((n,id)=>{if(!keep.has(id)){n.el.remove();nodes.delete(id)}});
     if(M.length!==seen){const first=!seen,mine=M.length&&M[M.length-1].author_id===me.id;seen=M.length;
-      requestAnimationFrame(()=>{if(!(first||near||mine))return;const b=host.closest('.bb');L.scrollTop=L.scrollHeight;if(b&&M.length)b.scrollTop=b.scrollHeight})}};
+      requestAnimationFrame(()=>{if(Date.now()<pinUntil||!(first||near||mine))return;if(M.length)pin();else L.scrollTop=L.scrollHeight})}};
   const draw=()=>{if(!host.isConnected){c.rf.delete(draw);ctl&&ctl.destroy();return}head();msgs()};
   /* reply box */
   const fi=q('input[type=file]'),pf=()=>{chips(q('.pf'),pend,ctx.loc);sync()};
@@ -92,12 +101,25 @@ function mount(host,c,ctx){
   ta.addEventListener('focus',()=>setTimeout(()=>{const L=q('.msgs');if(L)L.scrollTop=L.scrollHeight},350));
   q('.tgb').onclick=()=>ctl.openAt();q('.at3').onclick=()=>fi.click();fi.onchange=()=>{fi.files[0]&&add(fi.files[0]);fi.value=''};
   ta.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();add(f)}};
-  const send=async()=>{const t=ta.value.trim(),sb2=q('.send');if(sb2.disabled||(!t&&!pend.length))return;const keep=document.activeElement===ta;sb2.disabled=true;
-    const row={callout_id:c.id,author_id:me.id,body:{text:t,files:pend.map(({p,n,m,d})=>({p,n,m,...(d?{d}:{})}))},body_text:t,mentions:ctl.mentions()};
-    const{data,error}=await sb.from('messages').insert(row).select('id').single();if(error){sb2.disabled=false;return toast(error.message,1)}
-    if(pend.length){const{error:ae}=await sb.from('attachments').insert(pend.map(f=>({message_id:data.id,owner_id:me.id,storage_path:f.p,name:f.n,mime:f.m,size_bytes:f.size})));if(ae)toast('Reply sent, but attachment records could not be saved: '+ae.message,1)}
-    pend=[];pf();ctl.clear();sync();if(c.status==='open')c.status='in_discussion';sb2.disabled=false;await refresh('Reply sent, but the thread');keep&&ta.focus({preventScroll:true})};
-  const post=async()=>{await send();if(!ta.value)sessionStorage.removeItem(dk)};q('.send').onclick=post;
+  /* the bubble appears the moment Send is tapped; saving happens behind it, in order */
+  const post=async()=>{const t=ta.value.trim();if(!t&&!pend.length)return;
+    const keep=document.activeElement===ta,files=pend,id=uid(),
+      row={id,callout_id:c.id,author_id:me.id,body:{text:t,files:files.map(({p,n,m,d})=>({p,n,m,...(d?{d}:{})}))},body_text:t,mentions:ctl.mentions()};
+    (c.msgs=c.msgs||[]).push({...row,created_at:new Date().toISOString(),pending:true});
+    pend=[];pf();ctl.clear();sync();
+    pinUntil=Date.now()+1500;(c.rf||[]).forEach(f=>f());
+    nodes.get(id)?.el.classList.add('sent');requestAnimationFrame(()=>pin(true));
+    if(keep)ta.focus({preventScroll:true});
+    const job=(c.queue||Promise.resolve()).then(()=>sb.from('messages').insert(row));c.queue=job.catch(()=>{});
+    let error;try{({error}=await job)}catch(e){error=e}
+    if(error){c.msgs=c.msgs.filter(m=>m.id!==id);(c.rf||[]).forEach(f=>f());
+      ta.value=[t,ta.value].filter(Boolean).join('\n');ta.dispatchEvent(new Event('input'));ta.dispatchEvent(new Event('keyup'));pend=files.concat(pend);pf();return toast('Not sent: '+error.message,1)}
+    const m=c.msgs.find(x=>x.id===id);if(m)m.pending=false;
+    if(!ta.value)try{sessionStorage.removeItem(dk)}catch{}
+    if(files.length){const{error:ae}=await sb.from('attachments').insert(files.map(f=>({message_id:id,owner_id:me.id,storage_path:f.p,name:f.n,mime:f.m,size_bytes:f.size})));if(ae)toast('Reply sent, but attachment records could not be saved: '+ae.message,1)}
+    if(c.status==='open')c.status='in_discussion';
+    changed();await refresh('Reply sent, but the thread')};
+  q('.send').onclick=post;
   /* tap the mic to start, tap send to post it, tap the bin to throw it away */
   let rec=false;
   q('.mic').onclick=async()=>{if(rec||pend.length)return;rec=true;let r=null;try{r=await Voice.record(q('.comp'))}finally{rec=false}if(!r)return;

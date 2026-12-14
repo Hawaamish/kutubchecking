@@ -98,7 +98,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
 .hrow[data-sw="l"]::before{content:'Mark read / unread';justify-content:flex-end;background:linear-gradient(270deg,color-mix(in srgb,var(--acc2) 75%,transparent),transparent)}
 .hempty{display:grid;justify-items:center;gap:.4rem;padding:2.2rem 1rem;text-align:center;color:var(--mut);animation:rise .4s}
 .hmore{justify-self:center;margin:.5rem 0}
-.hdet{min-height:0;overflow:auto;padding:1rem 1.1rem}.hdet.in{animation:slideIn .3s cubic-bezier(.2,.8,.2,1)}
+.hdet{min-height:0;overflow:auto;padding:1rem 1.1rem}.hdet.in{animation:slideIn .16s cubic-bezier(.2,.8,.2,1)}
 .hdet .nt{font:17px/1.75 var(--ui),var(--ar);white-space:pre-wrap;word-break:break-word}
 @media (max-width:1000px){.hub{grid-template-columns:1fr}.hdet{display:none}}
 @media (max-width:700px){.htool{flex-wrap:wrap}.htool select{max-width:none;flex:1}.hban{padding:.45rem .6rem}}

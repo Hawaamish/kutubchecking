@@ -11,11 +11,11 @@ App.swap=async(host,id,render)=>{
   const next=document.createElement('div');next.id=id;next.className='tp '+(old?'stage':'live');host.append(next);
   const done=Promise.resolve().then(()=>render(next)).catch(e=>App.toast(e.message||String(e),1));
   if(!old)return done;
-  await Promise.race([done,new Promise(r=>setTimeout(r,900))]);
+  await Promise.race([done,new Promise(r=>setTimeout(r,250))]);
   if(host._seq!==seq)return;
   old.classList.remove('live');old.classList.add('leaving');
   next.classList.remove('stage');next.classList.add('live','enter');
-  setTimeout(()=>old.remove(),200);setTimeout(()=>next.classList.remove('enter'),320);
+  setTimeout(()=>old.remove(),120);setTimeout(()=>next.classList.remove('enter'),180);
   return done;
 };
 /* returns select(key): moves the pill under the chosen button. Buttons are never rebuilt, so badges do not blink. */

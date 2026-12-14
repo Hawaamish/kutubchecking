@@ -117,7 +117,7 @@ async function route0(){
   if(me.must_change_password&&!$('.mdl'))pwModal('Choose your own password',true);
 }
 App.boot=cfg=>{App.cfg=cfg;
-  sb.auth.onAuthStateChange((ev,s)=>{const id=s?.user?.id||null;if(ev!=='INITIAL_SESSION'&&id===uid)return;uid=id;setTimeout(route,0)})};
+  let booted=false;sb.auth.onAuthStateChange((ev,s)=>{const id=s?.user?.id||null;if(booted&&id===uid)return;booted=true;uid=id;setTimeout(route,0)})};
 App.pwModal=pwModal;
 window.App=App;
 })();
