@@ -73,7 +73,7 @@ html.kb-open .hubd .list>.fl{display:none}
 /* iOS zooms the whole page when a field is under 16px; the mirror layer must use the same font or the coloured text drifts */
 .comp .ta-wrap :is(textarea,.mir){font:16px/1.45 var(--ui),var(--ar);padding:.6rem .7rem}
 .bub .bb .comp .ta-wrap textarea,.hubd .comp .ta-wrap textarea{min-height:44px;max-height:130px}
-.thr .comp :is(.tgb,.at3,.send){width:44px;height:44px}
+.thr .comp :is(.tgb,.at3,.send,.mic){width:44px;height:44px}
 .thr .comp{border-radius:22px}
 /* editing one of your own messages */
 .msg .ed{display:block;width:100%;flex:none;min-height:4.5rem;max-height:40vh;margin:.35rem 0;padding:.5rem .6rem;font:16px/1.5 var(--ui),var(--ar);

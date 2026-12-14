@@ -3,7 +3,7 @@
 const Thread=(()=>{
 const{sb,esc,toast,ago}=App,uid=()=>crypto.randomUUID();
 const stText={open:'open',in_discussion:'discussing',resolved:'resolved'};
-const isImg=f=>String(f.m||'').startsWith('image/');
+const isImg=f=>String(f.m||'').startsWith('image/'),isAud=f=>String(f.m||'').startsWith('audio/');
 const SC=new Map();
 const signed=(p,t,fresh)=>{const k=p+'|'+t,h=SC.get(k);if(fresh)SC.delete(k);else if(h&&h.exp>Date.now())return h.pr;
   const pr=(async()=>{const{data,error}=await sb.storage.from('attachments').createSignedUrl(p,t);if(error)throw error;return data.signedUrl})();
@@ -11,12 +11,14 @@ const signed=(p,t,fresh)=>{const k=p+'|'+t,h=SC.get(k);if(fresh)SC.delete(k);els
 const tick=(s=20)=>`<span class="rtk-i" title="Resolved">${App.icon('tick',s)}</span>`;
 async function upload(pageId,f){let blob=f,mime=f.type,ext='pdf';
   if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=b.width*k;cv.height=b.height*k;cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();blob=await new Promise(r=>cv.toBlob(r,'image/webp',.82));mime='image/webp';ext='webp'}
-  else if(f.type!=='application/pdf')throw new Error('Only images and PDFs can be attached');
+  else if(f.type.startsWith('audio/')){mime=f.type.split(';')[0];ext=Voice.ext(mime);if(blob.size>Voice.MAX_BYTES)throw new Error('That voice note is too large')}
+  else if(f.type!=='application/pdf')throw new Error('Only images, PDFs and voice notes can be attached');
   if(blob.size>10e6)throw new Error('That file is over 10 MB');
   const p=`${pageId}/${App.me.id}/${uid()}.${ext}`,{error}=await sb.storage.from('attachments').upload(p,blob,{contentType:mime});if(error)throw error;
-  return{p,n:f.name||'Pasted image',m:mime,size:blob.size,url:URL.createObjectURL(blob)}}
+  return{p,n:f.name||'Pasted image',m:mime,d:f.dur,size:blob.size,url:URL.createObjectURL(blob)}}
 function chips(host,files,loc={},o={}){const sg=(files||[]).map(f=>f.p).join('|');if(host.dataset.sg===sg&&(sg===''||host.childElementCount))return;host.dataset.sg=sg;host.innerHTML='';
   (files||[]).forEach(f=>{
+    if(isAud(f)){host.append(Voice.player(f,fresh=>(!fresh&&loc[f.p])?Promise.resolve(loc[f.p]):signed(f.p,3600,fresh)));return}
     if(isImg(f)){const i=new Image();i.className='th';i.alt=f.n||'';i.title=f.n||'';i.decoding='async';let tries=0;
       const set=async()=>{try{i.src=loc[f.p]||await signed(f.p,3600)}catch{broken()}};
       const broken=()=>{if(!i.isConnected&&!host.contains(i))return;const b=document.createElement('button');b.type='button';b.className='chip att-bad';b.title='This picture could not be loaded. Tap to try again';b.textContent='⚠ '+(f.n||'Picture');
@@ -32,7 +34,7 @@ function strip(host,files,loc={},max=3){const L=files||[],sg=L.map(f=>f.p).join(
     const retry=()=>{if(tries++===0){delete loc[f.p];signed(f.p,3600,true).then(u=>{if(host.contains(i))i.src=u}).catch(broken)}else broken()};
     i.onerror=retry;host.append(i);
     (async()=>{try{i.src=loc[f.p]||await signed(f.p,3600)}catch{broken()}})()});
-  const c=document.createElement('span');c.className='mc';c.title=L.length+' attachment'+(L.length===1?'':'s');c.innerHTML=App.icon('clip',12)+'<b>'+L.length+'</b>';host.append(c)}
+  const c=document.createElement('span');c.className='mc';c.title=L.length+' attachment'+(L.length===1?'':'s');c.innerHTML=(L.some(isAud)?Voice.icon('mic',12):'')+App.icon('clip',12)+'<b>'+L.length+'</b>';host.append(c)}
 async function load(c){const{data,error}=await sb.from('messages').select('id,author_id,body,body_text,mentions,created_at,edited_at,deleted_at').eq('callout_id',c.id).order('created_at');if(error)throw error;c.msgs=data||[]}
 /* ctx = {pageId, team():[profiles], col(id), nm(id), who?(id), loc:{}, changed(c)} */
 function mount(host,c,ctx){
@@ -41,12 +43,15 @@ function mount(host,c,ctx){
   const changed=()=>{(c.rf||[]).forEach(f=>f());ctx.changed&&ctx.changed(c)};
   const refresh=async(note)=>{try{await load(c);changed()}catch(e){toast((note||'The thread')+' could not be refreshed: '+e.message,1)}};
   host.innerHTML=`<div class="tr-h"></div><div class="msgs"></div><div class="comp"><div class="ta-wrap"><div class="mir" dir="auto"></div><textarea dir="auto" rows="1" placeholder="Type a message"></textarea></div><div class="fl pf"></div>
-    <div class="row"><button type="button" class="btn tgb" title="Tag a teammate" aria-label="Tag a teammate">@</button><button type="button" class="btn at3">Attach</button><input type="file" hidden accept="image/*,application/pdf"><span class="sp"></span><span class="muted small hint">Ctrl+Enter to send</span><button class="btn primary send">Send</button></div></div>`;
+    <div class="row"><button type="button" class="btn tgb" title="Tag a teammate" aria-label="Tag a teammate">@</button><button type="button" class="btn at3">Attach</button><input type="file" hidden accept="image/*,application/pdf"><span class="sp"></span><span class="muted small hint">Ctrl+Enter to send</span><button type="button" class="btn mic" title="Record a voice note" aria-label="Record a voice note">Voice</button><button class="btn primary send">Send</button></div></div>`;
   const q=s=>host.querySelector(s),ta=q('textarea');
   ctl=Mention.attach(ta,q('.mir'),{team:ctx.team});
   /* an unsent reply survives a refresh */
   const dk='rs.draft.'+me.id+'.'+c.id;try{ta.value=sessionStorage.getItem(dk)||''}catch{}
   if(ta.value)setTimeout(()=>ta.dispatchEvent(new Event('input')));
+  /* like WhatsApp: empty box = mic, something typed or attached = send */
+  function sync(){const has=!!(ta.value.trim()||pend.length);q('.send').hidden=!has&&Voice.ok;q('.mic').hidden=has||!Voice.ok}
+  ta.addEventListener('input',sync);sync();
   ta.addEventListener('input',()=>{try{ta.value?sessionStorage.setItem(dk,ta.value):sessionStorage.removeItem(dk)}catch{}});
   /* header: status, assignee, resolve */
   let hsig='';
@@ -81,18 +86,24 @@ function mount(host,c,ctx){
       requestAnimationFrame(()=>{if(!(first||near||mine))return;const b=host.closest('.bb');L.scrollTop=L.scrollHeight;if(b&&M.length)b.scrollTop=b.scrollHeight})}};
   const draw=()=>{if(!host.isConnected){c.rf.delete(draw);ctl&&ctl.destroy();return}head();msgs()};
   /* reply box */
-  const fi=q('input[type=file]'),pf=()=>chips(q('.pf'),pend,ctx.loc);
+  const fi=q('input[type=file]'),pf=()=>{chips(q('.pf'),pend,ctx.loc);sync()};
   const add=async f=>{try{const u=await upload(ctx.pageId,f);pend.push(u);ctx.loc[u.p]=u.url;pf()}catch(er){toast(er.message,1)}};
   /* when the keyboard opens, keep the latest message in view above the composer */
   ta.addEventListener('focus',()=>setTimeout(()=>{const L=q('.msgs');if(L)L.scrollTop=L.scrollHeight},350));
   q('.tgb').onclick=()=>ctl.openAt();q('.at3').onclick=()=>fi.click();fi.onchange=()=>{fi.files[0]&&add(fi.files[0]);fi.value=''};
   ta.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();add(f)}};
   const send=async()=>{const t=ta.value.trim(),sb2=q('.send');if(sb2.disabled||(!t&&!pend.length))return;const keep=document.activeElement===ta;sb2.disabled=true;
-    const row={callout_id:c.id,author_id:me.id,body:{text:t,files:pend.map(({p,n,m})=>({p,n,m}))},body_text:t,mentions:ctl.mentions()};
+    const row={callout_id:c.id,author_id:me.id,body:{text:t,files:pend.map(({p,n,m,d})=>({p,n,m,...(d?{d}:{})}))},body_text:t,mentions:ctl.mentions()};
     const{data,error}=await sb.from('messages').insert(row).select('id').single();if(error){sb2.disabled=false;return toast(error.message,1)}
     if(pend.length){const{error:ae}=await sb.from('attachments').insert(pend.map(f=>({message_id:data.id,owner_id:me.id,storage_path:f.p,name:f.n,mime:f.m,size_bytes:f.size})));if(ae)toast('Reply sent, but attachment records could not be saved: '+ae.message,1)}
-    pend=[];pf();ctl.clear();if(c.status==='open')c.status='in_discussion';sb2.disabled=false;await refresh('Reply sent, but the thread');keep&&ta.focus({preventScroll:true})};
-  const post=async()=>{await send();if(!ta.value)sessionStorage.removeItem(dk)};q('.send').onclick=post;['.send','.tgb','.at3'].forEach(s=>q(s).addEventListener('mousedown',e=>e.preventDefault()));ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();post()}});
+    pend=[];pf();ctl.clear();sync();if(c.status==='open')c.status='in_discussion';sb2.disabled=false;await refresh('Reply sent, but the thread');keep&&ta.focus({preventScroll:true})};
+  const post=async()=>{await send();if(!ta.value)sessionStorage.removeItem(dk)};q('.send').onclick=post;
+  /* tap the mic to start, tap send to post it, tap the bin to throw it away */
+  let rec=false;
+  q('.mic').onclick=async()=>{if(rec||pend.length)return;rec=true;let r=null;try{r=await Voice.record(q('.comp'))}finally{rec=false}if(!r)return;
+    try{const u=await upload(ctx.pageId,r);ctx.loc[u.p]=u.url;pend=[u];pf()}catch(er){return toast(er.message,1)}
+    await post()};
+  ['.send','.tgb','.at3','.mic'].forEach(s=>q(s).addEventListener('mousedown',e=>e.preventDefault()));ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();post()}});
   c.rf.add(draw);draw();if(!c.msgs)load(c).then(changed).catch(e=>toast('Could not load replies: '+e.message,1));
 }
 return{mount,load,chips,strip,tick,upload,ago,stText};

@@ -138,33 +138,37 @@ async function openPage(row,back,nav,swap){
   async function attach(c,e,f){if(V.locked||!f)return;let blob=f,mime=f.type,ext='pdf';
     if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=b.width*k;cv.height=b.height*k;
       cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/webp',.82));mime='image/webp';ext='webp'}
-    else if(f.type!=='application/pdf')return toast('Only images and PDFs can be attached',1);
+    else if(f.type.startsWith('audio/')){mime=f.type.split(';')[0];ext=Voice.ext(mime);if(blob.size>Voice.MAX_BYTES)return toast('That voice note is too large',1)}
+    else if(f.type!=='application/pdf')return toast('Only images, PDFs and voice notes can be attached',1);
     if(blob.size>10e6)return toast('That file is over 10 MB',1);
     const p=`${pg.id}/${me.id}/${uid()}.${ext}`,n=f.name||'Pasted image';
     try{await c.p;await track(ok(sb.storage.from('attachments').upload(p,blob,{contentType:mime})));
       await ok(sb.from('attachments').insert({callout_id:c.id,owner_id:me.id,storage_path:p,name:n,mime,size_bytes:blob.size}));
-      V.loc[p]=URL.createObjectURL(blob);c.body.files.push({p,n,m:mime});files(e,c);later('c'+c.id,()=>saveCo(c),200);layout()}catch(er){toast(er.message,1)}}
+      V.loc[p]=URL.createObjectURL(blob);c.body.files.push({p,n,m:mime,...(f.dur?{d:f.dur}:{})});files(e,c);later('c'+c.id,()=>saveCo(c),200);layout()}catch(er){toast(er.message,1)}}
+  /* voice note: tap the mic, speak, tap send. The bar shows inside `host` (the note card or the enlarged note's footer) */
+  async function voice(c,e,host){if(V.locked||host.classList.contains('vn-on'))return;const r=await Voice.record(host,{onChange:layout});if(r)await attach(c,e,r)}
   function cardEl(c){let e=cds.get(c.id);if(e)return e;
     e=document.createElement('div');e.className='card2'+(V.mini?' mini':'');e.style.setProperty('--c',col);
-    e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${App.icon('check',16)}</span><span class="sdg" title="Where this note sits around the page">${Geo.sideBtns()}</span><span class="sp"></span><button class="ib ex" title="Enlarge to focus">Enlarge</button><button class="ib at">Attach</button><button class="ib tg" title="Collapse">–</button><button class="ib dl" title="Delete note">×</button></div><div class="mrow"><span class="mst" hidden title="Attachments: tap to enlarge"></span><span class="mpv" dir="auto"></span></div><textarea dir="auto" rows="3" placeholder="Write your research… (paste images here)"></textarea><div class="fl"></div><input type="file" hidden accept="image/*,application/pdf">`;
+    e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${App.icon('check',16)}</span><span class="sdg" title="Where this note sits around the page">${Geo.sideBtns()}</span><span class="sp"></span><button class="ib ex" title="Enlarge to focus">Enlarge</button><button class="ib at">Attach</button><button class="ib vn" title="Record a voice note" aria-label="Record a voice note">${Voice.icon('mic',15)}</button><button class="ib tg" title="Collapse">–</button><button class="ib dl" title="Delete note">×</button></div><div class="mrow"><span class="mst" hidden title="Attachments: tap to enlarge"></span><span class="mpv" dir="auto"></span></div><textarea dir="auto" rows="3" placeholder="Write your research… (paste images here)"></textarea><div class="fl"></div><input type="file" hidden accept="image/*,application/pdf">`;
     const t=e.querySelector('textarea'),fi=e.querySelector('input'),fit=()=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
-    t.value=c.body.text||'';t.readOnly=V.locked;App.bidi(t);e.querySelectorAll('.at,.dl,.sdg').forEach(b=>b.hidden=V.locked);
+    t.value=c.body.text||'';t.readOnly=V.locked;App.bidi(t);e.querySelectorAll('.at,.vn,.dl,.sdg').forEach(b=>b.hidden=V.locked);if(!Voice.ok)e.querySelector('.vn').hidden=true;
     e.querySelectorAll('.sd').forEach(b=>b.onclick=()=>setSide(c,b.dataset.sd));
     t.oninput=()=>{c.body.text=c.body_text=t.value;if(c.bt)c.bt.value=t.value;meta(c,e);fit();layout();later('c'+c.id,()=>saveCo(c))};
     t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
     e.querySelector('.ex').onclick=()=>bubbleFor(c,e);e.querySelector('.mst').onclick=ev=>{ev.stopPropagation();bubbleFor(c,e)};e.querySelector('.at').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''};
+    e.querySelector('.vn').onclick=ev=>{ev.stopPropagation();voice(c,e,e)};
     e.querySelector('.tg').onclick=()=>{e.classList.toggle('mini');layout()};
     e.querySelector('.dl').onclick=async()=>{if(V.locked)return;await setDel('callouts',c,true);if(c.del)hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)})};
     e.onpointerdown=ev=>{ev.stopPropagation();select(c.id)};e.onwheel=ev=>ev.stopPropagation();e.onclick=ev=>{if(App.compact()&&!ev.target.closest('button,input,.mst'))bubbleFor(c,e)};
     cds.set(c.id,e);$('#cd').append(e);files(e,c);requestAnimationFrame(fit);return e}
   function bubbleFor(c,e){select(c.id);const ed=!V.locked,r=e.getBoundingClientRect();
     Bubble.show({key:c.id,color:col,number:c.number,title:'Note '+c.number+(c.status==='resolved'?' · ✓ Resolved':''),sub:'Page '+pg.page_number,from:{x:r.left+r.width/2,y:r.top+20},onClose:()=>{c.onFiles=null;c.bt=null},
-      build:box=>{box.innerHTML=`<div class="chat"><div class="cm note" style="--c:${col}"><div class="cmh"><b>${App.esc(me.full_name||me.email||'You')}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span></div><textarea dir="auto" placeholder="Write your research… take your time."></textarea><div class="fl"></div></div></div>${ed?'<div class="bf"><button class="btn at2">Attach</button><button class="btn dl2">Delete note</button><span class="muted small">Paste images with Ctrl+V</span></div><input type="file" hidden accept="image/*,application/pdf">':''}`;
+      build:box=>{box.innerHTML=`<div class="chat"><div class="cm note" style="--c:${col}"><div class="cmh"><b>${App.esc(me.full_name||me.email||'You')}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span></div><textarea dir="auto" placeholder="Write your research… take your time."></textarea><div class="fl"></div></div></div>${ed?'<div class="bf"><button class="btn at2">Attach</button>'+(Voice.ok?'<button class="btn vn2" title="Record a voice note">Voice note</button>':'')+'<button class="btn dl2">Delete note</button><span class="muted small">Paste images with Ctrl+V</span></div><input type="file" hidden accept="image/*,application/pdf">':''}`;
         const t=box.querySelector('textarea'),ct=e.querySelector('textarea');t.value=c.body.text||'';t.readOnly=!ed;c.bt=t;App.bidi(t);
         t.oninput=()=>{c.body.text=c.body_text=t.value;ct.value=t.value;ct.dir=t.dir;ct.style.height='auto';ct.style.height=ct.scrollHeight+'px';meta(c,e);layout();later('c'+c.id,()=>saveCo(c))};
         t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
         c.onFiles=()=>fileList(box.querySelector('.fl'),c);c.onFiles();
-        if(ed){box.querySelector('.dl2').onclick=async()=>{await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input');box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
+        if(ed){box.querySelector('.dl2').onclick=async()=>{await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input'),vb=box.querySelector('.vn2');if(vb)vb.onclick=()=>voice(c,e,box.querySelector('.bf'));box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
         setTimeout(()=>t.focus({preventScroll:true}),60)}})}
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&!c.del)){e.classList.add('leave');cds.delete(id);setTimeout(()=>e.remove(),230)}
