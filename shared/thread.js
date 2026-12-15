@@ -10,17 +10,17 @@ const signed=(p,t,fresh)=>{const k=p+'|'+t,h=SC.get(k);if(fresh)SC.delete(k);els
   SC.set(k,{exp:Date.now()+t*800,pr});pr.catch(()=>SC.delete(k));return pr};
 const tick=(s=20)=>`<span class="rtk-i" title="Resolved">${App.icon('tick',s)}</span>`;
 async function upload(pageId,f){let blob=f,mime=f.type,ext='pdf';
-  if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=b.width*k;cv.height=b.height*k;cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();blob=await new Promise(r=>cv.toBlob(r,'image/webp',.82));mime='image/webp';ext='webp'}
+  if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1400/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=Math.round(b.width*k);cv.height=Math.round(b.height*k);cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();blob=await new Promise(r=>cv.toBlob(r,'image/webp',.78));mime='image/webp';ext='webp'}
   else if(f.type.startsWith('audio/')){mime=f.type.split(';')[0];ext=Voice.ext(mime);if(blob.size>Voice.MAX_BYTES)throw new Error('That voice note is too large')}
   else if(f.type!=='application/pdf')throw new Error('Only images, PDFs and voice notes can be attached');
-  if(blob.size>10e6)throw new Error('That file is over 10 MB');
-  const p=`${pageId}/${App.me.id}/${uid()}.${ext}`,{error}=await sb.storage.from('attachments').upload(p,blob,{contentType:mime});if(error)throw error;
+  if(blob.size>5e6)throw new Error('That file is over 5 MB');
+  const p=`${pageId}/${App.me.id}/${uid()}.${ext}`,{error}=await sb.storage.from('attachments').upload(p,blob,{contentType:mime,cacheControl:'31536000'});if(error)throw error;
   return{p,n:f.name||'Pasted image',m:mime,d:f.dur,size:blob.size,url:URL.createObjectURL(blob)}}
 function chips(host,files,loc={},o={}){const sg=(files||[]).map(f=>f.p).join('|');if(host.dataset.sg===sg&&(sg===''||host.childElementCount))return;host.dataset.sg=sg;host.innerHTML='';
   (files||[]).forEach(f=>{
     if(isAud(f)){host.append(Voice.player(f,fresh=>(!fresh&&loc[f.p])?Promise.resolve(loc[f.p]):signed(f.p,3600,fresh)));return}
     if(isImg(f)){const i=new Image();i.className='th';i.alt=f.n||'';i.title=f.n||'';i.decoding='async';let tries=0;
-      const set=async()=>{try{i.src=loc[f.p]||await signed(f.p,3600)}catch{broken()}};
+      const set=async()=>{try{i.src=loc[f.p]||await R.imgUrl(f.p,'attachments')}catch{broken()}};
       const broken=()=>{if(!i.isConnected&&!host.contains(i))return;const b=document.createElement('button');b.type='button';b.className='chip att-bad';b.title='This picture could not be loaded. Tap to try again';b.textContent='⚠ '+(f.n||'Picture');
         b.onclick=ev=>{ev.stopPropagation();b.replaceWith(i);tries=0;delete loc[f.p];set()};i.replaceWith(b)};
       i.onerror=()=>{if(tries++<1){delete loc[f.p];signed(f.p,3600,true).then(u=>{i.src=u}).catch(broken)}else broken()};
@@ -33,7 +33,7 @@ function strip(host,files,loc={},max=3){const L=files||[],sg=L.map(f=>f.p).join(
     const broken=()=>{if(!host.contains(i))return;const b=document.createElement('span');b.className='merr';b.textContent='!';b.title=`Could not load ${f.n||'image'}; enlarge the note to retry`;i.replaceWith(b)};
     const retry=()=>{if(tries++===0){delete loc[f.p];signed(f.p,3600,true).then(u=>{if(host.contains(i))i.src=u}).catch(broken)}else broken()};
     i.onerror=retry;host.append(i);
-    (async()=>{try{i.src=loc[f.p]||await signed(f.p,3600)}catch{broken()}})()});
+    (async()=>{try{i.src=loc[f.p]||await R.imgUrl(f.p,'attachments')}catch{broken()}})()});
   const c=document.createElement('span');c.className='mc';c.title=L.length+' attachment'+(L.length===1?'':'s');c.innerHTML=(L.some(isAud)?Voice.icon('mic',12):'')+App.icon('clip',12)+'<b>'+L.length+'</b>';host.append(c)}
 async function load(c){const{data,error}=await sb.from('messages').select('id,author_id,body,body_text,mentions,created_at,edited_at,deleted_at').eq('callout_id',c.id).order('created_at');if(error)throw error;const got=data||[],have=new Set(got.map(m=>m.id));c.msgs=got.concat((c.msgs||[]).filter(m=>m.pending&&!have.has(m.id)))}
 /* ctx = {pageId, team():[profiles], col(id), nm(id), who?(id), loc:{}, changed(c)} */

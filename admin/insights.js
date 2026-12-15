@@ -1,7 +1,12 @@
 /* Admin overview: one card per job, like Settings. Opening a card shows that job alone, with a way back. */
 const Insights=(()=>{
 const {sb,$,esc,ago,icon,toast}=App;
-async function all(t,cols,order){const out=[];for(let f=0;;f+=1000){let q=sb.from(t).select(cols);if(order)q=q.order(order);const{data,error}=await q.range(f,f+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}}
+async function all(t,cols,order){const ord=[].concat(order||[]);
+  const page=f=>{let q=sb.from(t).select(cols,f?{}:{count:'exact'});ord.forEach(o=>q=q.order(o));return q.range(f,f+999)};
+  const first=await page(0);if(first.error)throw first.error;
+  const out=first.data||[],n=first.count||0;if(out.length<1000||n<=1000)return out;
+  const rest=await Promise.all(Array.from({length:Math.ceil(n/1000)-1},(_,i)=>page((i+1)*1000)));
+  rest.forEach(r=>{if(r.error)throw r.error;out.push(...r.data)});return out}
 const meter=(label,used,max)=>{const p=Math.min(100,used/max*100);return`<div class="ovm"><div class="row small"><span class="sp">${label}</span><b>${(used/1048576).toFixed(1)} of ${Math.round(max/1048576)} MB</b></div><div class="ubar ${p>=80?'hot':''}"><i style="width:${p}%"></i></div>${p>=80?`<b class="small warn">${p>=95?'Almost full. Download a backup and delete old pages now.':'Filling up. Plan to clear finished pages.'}</b>`:''}</div>`};
 async function pdf(id,title,name){
   const w=open('','_blank');if(!w)return App.toast('Allow pop-ups to export',1);w.document.write('Preparing…');
@@ -17,23 +22,24 @@ async function pdf(id,title,name){
 /* new file names, so devices do not keep showing the cached old image */
 async function replaceImage(id,file){
   const{data:pg,error}=await sb.from('pages').select('thumb_path,normal_path,zoom_path,width,height').eq('id',id).single();if(error)throw error;
-  const bmp=await createImageBitmap(file),v=Date.now().toString(36),row={},added=[];
-  if(pg.width&&Math.abs(bmp.height/bmp.width-pg.height/pg.width)>.02&&!await sure('The new image has a different shape, so existing marks may sit in the wrong places.'))return false;
-  try{for(const[n,w,q]of[['thumb',260,.7],['normal',1400,.82],['zoom',2600,.8]]){
+  const bmp=await createImageBitmap(file),v=Date.now().toString(36),row={zoom_path:null},added=[];
+  if(pg.width&&Math.abs(bmp.height/bmp.width-pg.height/pg.width)>.02&&!await sure('The new image has a different shape, so existing marks may sit in the wrong places.')){bmp.close&&bmp.close();return false}
+  try{for(const[n,w,q]of[['thumb',240,.65],['normal',1400,.8],...(bmp.width>1500?[['zoom',2000,.72]]:[])]){
     const k=Math.min(1,w/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
     const path=`${id}/${n}-${v}.webp`,up=await sb.storage.from('pages').upload(path,await new Promise(r=>c.toBlob(r,'image/webp',q)),{contentType:'image/webp',cacheControl:'31536000'});if(up.error)throw up.error;
     added.push(path);row[n+'_path']=path;if(n==='normal'){row.width=c.width;row.height=c.height}}
     const u=await sb.from('pages').update(row).eq('id',id);if(u.error)throw u.error}
   catch(e){added.length&&await sb.storage.from('pages').remove(added);throw e}
+  finally{bmp.close&&bmp.close()}
   await sb.storage.from('pages').remove([pg.thumb_path,pg.normal_path,pg.zoom_path].filter(Boolean));return true}
 const sure=text=>new Promise(ok=>{const m=App.modal(`<div class="list"><p>${esc(text)}</p><div class="row"><button class="btn primary sp" data-y>Replace anyway</button><button class="btn" data-n>Cancel</button></div></div>`);m.dataset.lock=1;
   m.onclick=e=>{const y=e.target.closest('[data-y]');if(y||e.target.closest('[data-n]')){m.close();ok(!!y)}}});
-const lazy=root=>{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u)}}),{rootMargin:'200px'});
+const lazy=root=>{root._io&&root._io.disconnect();const io=root._io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u).catch(()=>{})}}),{rootMargin:'200px'});
   root.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&io.observe(i))};
 
 /* ----- data ----- */
 async function load(){
-  const[P,U,RA,VA,C,B]=await Promise.all([all('pages','id,page_number,batch_id,thumb_path,batches(name)','id'),all('profiles','id,full_name,email,color','id'),all('researcher_assignments','researcher_id,page_id,status'),all('reviewer_assignments','reviewer_id,page_id'),all('callouts','id,page_id,status,deleted_at','id'),all('batches','*','created_at')]);
+  const[P,U,RA,VA,C,B]=await Promise.all([all('pages','id,page_number,batch_id,thumb_path,batches(name)','id'),all('profiles','id,full_name,email,color','id'),all('researcher_assignments','researcher_id,page_id,status',['page_id','researcher_id']),all('reviewer_assignments','reviewer_id,page_id',['page_id','reviewer_id']),all('callouts','id,page_id,status,deleted_at','id'),all('batches','*','created_at')]);
   const user=new Map(U.map(u=>[u.id,u])),name=new Map(U.map(u=>[u.id,esc(u.full_name||u.email)])),co=C.filter(c=>!c.deleted_at);
   const group=(list,key)=>list.reduce((m,x)=>((m.get(x[key])||m.set(x[key],[]).get(x[key])).push(x),m),new Map());
   const ra=group(RA,'page_id'),va=group(VA,'page_id'),cp=group(co,'page_id');
@@ -50,12 +56,12 @@ function peopleRows(D,list,key){return[...new Set(list.map(x=>x[key]))].map(id=>
 
 /* ----- screen ----- */
 const S={view:null,filter:'all',page:null,batch:'',num:''};
-let root=null,D=null,ctx={};
+let root=null,D=null,ctx={},at=0;
 const go=view=>{S.view=view;return paint()};
 const paint=()=>App.swap(root,'ovv',p=>{if(!S.view)return home(p);
   const[title,fn]=VIEWS[S.view];p.innerHTML=`<div class="ovh"><button type="button" class="btn" data-back>${icon('prev',16)} Overview</button><h2>${title}</h2></div><div class="ovb"></div>`;
   p.querySelector('[data-back]').onclick=()=>go(null);return fn(p.querySelector('.ovb'))});
-const reload=async()=>{D=await load();await paint()};
+const reload=async()=>{D=await load();at=Date.now();await paint()};
 
 function home(el){
   const n=k=>D.pages.filter(p=>p.state===k).length,T=D.pages.length||1;
@@ -74,7 +80,7 @@ function home(el){
     <div class="glass card ovc flat"><span class="ovt"><span class="ti">${icon('disk',20)}</span><b>Storage</b></span><div class="ovst small muted">Checking…</div></div></div>`;
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='search'?ctx.search():go(b.dataset.go));
   const st=el.querySelector('.ovst');
-  App.rpc('usage_report').then(u=>{const l=u.at(-1)||{};st.innerHTML=meter('Images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{st.textContent='Run supabase/schema.sql to see storage.'});
+  App.rpc('usage_report').then(u=>{const l=(u||[]).at(-1)||{};st.innerHTML=meter('Images and files',l.storage_bytes||0,1073741824)+meter('Database',l.db_bytes||0,524288000)}).catch(()=>{st.textContent='Run supabase/schema.sql to see storage.'});
 }
 const who=(D,list,key,withStatus)=>list.map(x=>(D.name.get(x[key])||'?')+(withStatus?` <span class="muted">(${esc(x.status)})</span>`:'')).join(', ')||'<span class="muted">nobody</span>';
 function pagesView(el){
@@ -114,7 +120,7 @@ function manageView(el){
     dz.ondrop=e=>{e.preventDefault();put(e.dataTransfer.files[0])};
   }
   q('select').onchange=e=>{S.batch=e.target.value;S.page=null;thumbs();detail()};
-  q('input').oninput=e=>{S.num=e.target.value.trim();thumbs();const x=D.pages.find(p=>p.batch_id===S.batch&&String(p.page_number)===S.num);if(x){S.page=x.id;thumbs();detail()}};
+  let nt=0;q('input').oninput=e=>{S.num=e.target.value.trim();clearTimeout(nt);nt=setTimeout(()=>{const x=D.pages.find(p=>p.batch_id===S.batch&&String(p.page_number)===S.num);if(x)S.page=x.id;thumbs();if(x)detail()},150)};
   thumbs();detail();
 }
 function archiveView(el){
@@ -138,8 +144,11 @@ const VIEWS={pages:['Pages',pagesView],researchers:['Researchers',peopleView('re
 /* o = {search(), fresh: start at the cards} */
 async function mount(el,o={}){
   ctx=o;if(o.fresh)S.view=null;
+  /* show what we already have at once, then refresh quietly */
+  if(D){el.innerHTML='';root=el;await paint().catch(()=>{});
+    if(Date.now()-at>5000)load().then(d=>{D=d;at=Date.now();if(root===el&&el.isConnected&&!S.view)paint()}).catch(()=>{});return}
   el.innerHTML='<p class="muted">Loading…</p>';
-  try{D=await load();el.innerHTML='';root=el;await paint()}
+  try{D=await load();at=Date.now();el.innerHTML='';root=el;await paint()}
   catch(e){el.innerHTML=`<div class="glass card empty">Could not load the overview: ${esc(e.message)}</div>`}
 }
 document.addEventListener('rs-page-deleted',()=>{if(root?.isConnected&&root.closest('.tp.live'))reload().catch(()=>{})});

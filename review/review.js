@@ -33,19 +33,19 @@ async function pages(me,v){
 }
 const chips=Thread.chips;
 /* page lists for next / previous: one small query per project revision, kept for 5 minutes */
-const navCache=new Map();
+const navCache=new Map();document.addEventListener('rs-page-deleted',()=>navCache.clear());
 async function navList(batchId){const c=navCache.get(batchId);if(c&&Date.now()-c.t<3e5)return c.list;
   const{data}=await sb.from('pages').select('id,page_number').eq('batch_id',batchId).order('page_number');const list=data||[];navCache.set(batchId,{t:Date.now(),list});return list}
 async function open(id,opts={}){
   const el=document.createElement('div');el.className='vw rv';
-  el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"></svg><div id="cd"></div></div></div>
+  el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><g id="ik"></g><g id="br"></g></svg><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
   <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
   if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
   document.body.append(el);
   let swap=opts.swap,going=false;const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
-  if(swap)setTimeout(reveal,8000);
+  if(swap)setTimeout(()=>{if(el.isConnected)reveal()},8000);
   const g=s=>el.querySelector(s),stg=g('#stg'),wd=g('#wd'),pi=g('#pi'),ptr=new Map(),cds=new Map();
   const V={s:1,tx:0,ty:0,zl:false,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
   let pinch=null,drag=null,pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
@@ -99,11 +99,16 @@ async function open(id,opts={}){
   const sh=(m,c)=>{const[x,y,w,h]=Geo.bb(m,V.W),a=`stroke="${c}" stroke-width="3.4" fill="none" stroke-linecap="round"`;
     return m.kind==='circle'?`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`:m.kind==='box'?`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`:`<line ${a} x1="${MG+m.geometry.x1*V.W}" y1="${MT+m.geometry.y1*V.W}" x2="${MG+m.geometry.x2*V.W}" y2="${MT+m.geometry.y2*V.W}"/>`};
   /* ---- svg: ink, shapes (no number badges), branches ---- */
+  const sd_=new WeakMap(),strokeD=s=>{let d=sd_.get(s);if(!d)sd_.set(s,d='M'+s.map(p=>(MG+p[0]*V.W).toFixed(1)+' '+(MT+p[1]*V.W).toFixed(1)).join('L'));return d};
+  let inkHtml='';
   function draw(){
     const Lc=V.co.filter(vis),SC=V.co.find(c=>c.id===V.sel&&vis(c)),SM=SC&&SC.mark_id;if(!SC)V.sel=null;
-    g('#sv').innerHTML=Object.keys(V.who).filter(a=>V.on[a]).map(a=>
-      V.ink.filter(i=>i.author_id===a).flatMap(i=>i.data).map(s=>`<path d="M${s.map(p=>(MG+p[0]*V.W).toFixed(1)+' '+(MT+p[1]*V.W).toFixed(1)).join('L')}" stroke="${col(a)}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+
-      V.mk.filter(m=>m.author_id===a).map(m=>{const t=sh(m,col(a));if(!SC)return t;return m.id===SM?t.replace('stroke-width="3.4"','stroke-width="14" stroke-opacity=".2"')+t.replace('stroke-width="3.4"','stroke-width="5"'):t.replace(' stroke="',' opacity=".4" stroke="')}).join('')).join('')+
+    /* ink and shapes are only re-parsed when they really changed; branches follow the cards on every layout */
+    const ih=Object.keys(V.who).filter(a=>V.on[a]).map(a=>
+      V.ink.filter(i=>i.author_id===a).flatMap(i=>i.data).map(s=>`<path d="${strokeD(s)}" stroke="${col(a)}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+
+      V.mk.filter(m=>m.author_id===a).map(m=>{const t=sh(m,col(a));if(!SC)return t;return m.id===SM?t.replace('stroke-width="3.4"','stroke-width="14" stroke-opacity=".2"')+t.replace('stroke-width="3.4"','stroke-width="5"'):t.replace(' stroke="',' opacity=".4" stroke="')}).join('')).join('');
+    if(ih!==inkHtml){inkHtml=ih;g('#ik').innerHTML=ih}
+    g('#br').innerHTML=
     Lc.map(c=>{const e=cds.get(c.id);if(!e||e.classList.contains('leave'))return'';const sd=Geo.eff(c,e),a=Geo.anchor(mark(c),sd,V.W),b=Geo.attach(e,sd),o=V.open.has(c.id);
       const s=c.id===V.sel,dm=V.sel&&!s,dd=Geo.branch(a,b,sd);return(s?`<path d="${dd}" fill="none" stroke="${col(c.author_id)}" stroke-width="12" stroke-linecap="round" opacity=".18"/>`:'')+`<path d="${dd}" fill="none" stroke="${col(c.author_id)}" stroke-width="${s?3.6:o?2.6:1.8}" stroke-linecap="round" opacity="${s?1:dm?.3:o?.95:.6}"/><circle cx="${b[0]}" cy="${b[1]}" r="${s?6:4}" fill="${col(c.author_id)}" opacity="${dm?.3:1}"/>`+
         (s?(()=>{const[x,y,w,h]=Geo.bb(mark(c),V.W);return`<rect class="ring" x="${x-8}" y="${y-8}" width="${w+16}" height="${h+16}" rx="10" fill="none" stroke="${col(c.author_id)}" stroke-width="2" stroke-dasharray="6 5"/>`})():'')}).join('');
@@ -127,7 +132,7 @@ async function open(id,opts={}){
     const h=hitAt(ev,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return;const c=h.i;
     toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450)});
   function frame(c){const m=mark(c),e=cds.get(c.id);if(m&&e)Z.frame(Geo.bb(m,V.W),e)}
-  function toggle(cid,force,bulk){const c=V.co.find(x=>x.id===cid);if(!c)return;const on=force??!V.open.has(cid);on?V.open.add(cid):V.open.delete(cid);V.sel=on?cid:(V.sel===cid?null:V.sel);const e=cardEl(c);fill(e,c);if(on&&!bulk)seen(c);if(on&&!e._t){e._t=1;thread(e.querySelector('.thr'),c)}layout();if(on){frame(c);setTimeout(()=>{if(V.sel===cid)frame(c)},400)}}
+  function toggle(cid,force,bulk){const c=V.co.find(x=>x.id===cid);if(!c)return;const on=force??!V.open.has(cid);on?V.open.add(cid):V.open.delete(cid);V.sel=on?cid:(V.sel===cid?null:V.sel);const e=cardEl(c);fill(e,c);if(on&&!bulk)seen(c);if(on&&!e._t){e._t=1;thread(e.querySelector('.thr'),c)}if(bulk)return;layout();if(on){frame(c);setTimeout(()=>{if(V.sel===cid)frame(c)},400)}}
   function cardEl(c){let e=cds.get(c.id);if(e)return e;e=document.createElement('div');e.className='card2 rc';e.style.setProperty('--c',col(c.author_id));
     e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="stz" hidden title="You were tagged in this thread">${icon('star',16)}</span><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${icon('check',16)}</span><span class="who">${esc(nm(c.author_id))}</span><span class="sp"></span><span class="chip st"></span><button class="ib ex" title="Enlarge" aria-label="Enlarge"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span style="margin-inline-start:.25rem;font-size:.75rem">Enlarge</span></button></div><div class="cbody"><div class="pvr"><span class="mst" hidden title="Attachments: tap to enlarge"></span><div class="pv" dir="auto"></div></div><div class="rx"><div><div class="rcnote"><div class="nt" dir="auto"></div><div class="fl"></div></div>${App.me.role==='admin'?'<button class="ib ae" title="Edit this note (needs your admin code)">Edit as admin</button>':''}<div class="thr"></div></div></div></div>`;
     e.onclick=ev=>{if(ev.target.closest('.thr,.ex,.th,.chip,textarea,select,button'))return;toggle(c.id)};
@@ -161,12 +166,12 @@ async function open(id,opts={}){
     box.querySelectorAll('[data-v]').forEach(i=>i.onchange=()=>{V.on[i.dataset.v]=i.checked;layout()});
     box.querySelectorAll('[data-only]').forEach(b=>b.onclick=()=>{Object.keys(V.on).forEach(a=>V.on[a]=a===b.dataset.only);layout();people()});
     box.querySelectorAll('[data-oa]').forEach(b=>b.onclick=()=>{const a=b.dataset.oa;V.on[a]=true;layout();V.co.filter(c=>c.author_id===a&&mark(c)).forEach(c=>toggle(c.id,true,1));V.sel=null;layout();people()});
-    box.querySelectorAll('[data-ca]').forEach(b=>b.onclick=()=>{V.co.filter(c=>c.author_id===b.dataset.ca).forEach(c=>toggle(c.id,false));layout()});
+    box.querySelectorAll('[data-ca]').forEach(b=>b.onclick=()=>{V.co.filter(c=>c.author_id===b.dataset.ca).forEach(c=>toggle(c.id,false,1));layout()});
     box.querySelectorAll('.nr').forEach(n=>n.onclick=ev=>{if(ev.target.closest('[data-en]'))return;const c=V.co.find(x=>x.id===n.dataset.c);if(!V.on[c.author_id]){V.on[c.author_id]=true;layout();people()}if(App.compact())g('#rp').hidden=true;toggle(c.id,true)});
     box.querySelectorAll('[data-en]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const c=V.co.find(x=>x.id===b.dataset.en);if(!V.on[c.author_id]){V.on[c.author_id]=true;layout()}enlarge(c,cardEl(c))});
   }
   g('#tg').onclick=e=>{const p=g('#rp');p.hidden=!p.hidden;e.currentTarget.classList.toggle('on',!p.hidden)};
-  g('#oa').onclick=()=>{V.co.filter(vis).forEach(c=>toggle(c.id,true,1));V.sel=null;layout()};g('#ca').onclick=()=>{[...V.open].forEach(i=>toggle(i,false))};
+  g('#oa').onclick=()=>{V.co.filter(vis).forEach(c=>toggle(c.id,true,1));V.sel=null;layout()};g('#ca').onclick=()=>{[...V.open].forEach(i=>toggle(i,false,1));layout()};
   const dp=g('#dp');dp&&(dp.onclick=async()=>{if(await Danger.deletePage(pageId,pg.page_number)){document.dispatchEvent(new CustomEvent('rs-page-deleted',{detail:pageId}));ov.close()}});
   g('#hd').onclick=e=>e.currentTarget.classList.toggle('on',el.classList.toggle('hideall'));
   g('#zi').onclick=()=>Z.zoomBy(1.25);g('#zo').onclick=()=>Z.zoomBy(.8);g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
@@ -206,9 +211,9 @@ async function open(id,opts={}){
   const ensureWho=async a=>{if(!V.who[a]){const{data}=await sb.from('profiles').select('id,full_name,email,color,role').eq('id',a).single();if(data)V.who[a]=data}};
   rt=sb.channel('rv-'+id+'-'+Date.now())
     .on('postgres_changes',{event:'*',schema:'public',table:'messages',filter:'page_id=eq.'+id},async p=>{const cid=p.new?.callout_id||p.old?.callout_id,c=V.co.find(x=>x.id===cid);if(!c||!c.msgs)return;await Thread.load(c).catch(()=>{});(c.rf||[]).forEach(f=>f());const e=cds.get(c.id);e&&fill(e,c)})
-    .on('postgres_changes',{event:'*',schema:'public',table:'callouts',filter:'page_id=eq.'+id},async p=>{const n=p.new;if(!n||!n.id)return;const i=V.co.findIndex(x=>x.id===n.id);
-      if(n.deleted_at){if(i>=0){V.co.splice(i,1);V.open.delete(n.id);if(V.sel===n.id)V.sel=null;layout()}return}
-      await ensureWho(n.author_id);if(V.on[n.author_id]===undefined)V.on[n.author_id]=true;
+    .on('postgres_changes',{event:'*',schema:'public',table:'callouts',filter:'page_id=eq.'+id},async p=>{const n=p.new;if(!n||!n.id)return;
+      if(n.deleted_at){const i=V.co.findIndex(x=>x.id===n.id);if(i>=0){V.co.splice(i,1);V.open.delete(n.id);if(V.sel===n.id)V.sel=null;layout()}return}
+      await ensureWho(n.author_id);if(!el.isConnected)return;const i=V.co.findIndex(x=>x.id===n.id);if(V.on[n.author_id]===undefined)V.on[n.author_id]=true;
       if(i<0)V.co.push({...n,body:{text:'',files:[],...n.body}});else{const c=V.co[i];Object.assign(c,n,{body:{text:'',files:[],...n.body}});(c.rf||[]).forEach(f=>f());const e=cds.get(c.id);e&&fill(e,c)}
       people();layout()})
     .on('postgres_changes',{event:'*',schema:'public',table:'marks',filter:'page_id=eq.'+id},p=>{const n=p.new;if(!n||!n.id)return;const i=V.mk.findIndex(x=>x.id===n.id);if(n.deleted_at){if(i>=0)V.mk.splice(i,1)}else if(i<0)V.mk.push(n);else Object.assign(V.mk[i],n);layout()})

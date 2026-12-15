@@ -19,7 +19,7 @@ function home(me,v){
   S.select=App.tabbar($('#tabs'));$('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.t));  /* a group's key is also its first view */
   S.cur=S.tab;try{history.replaceState({tab:S.tab},'')}catch{}
   if(!S.pop){S.pop=true;addEventListener('popstate',e=>{if(App.popped||document.querySelector('.vw')||document.querySelector('.mdl'))return;const t=e.state&&e.state.tab;if(t&&document.getElementById('tabs'))show(t,true)})}
-  load().then(()=>{show(S.tab,true);badge()});
+  load().then(()=>show(S.tab,true));
   on('rs-notify',()=>{badge();if(S.tab==='inbox'&&$('#pane'))inbox($('#pane'));else if(S.tab!=='threads')App.inbox.refresh()});
   on('rs-inbox',threadBadge);
   on('rs-page-deleted',()=>{if(S.tab==='pages'&&$('#grid'))grid()});
@@ -64,7 +64,7 @@ async function inbox(el){
     `<button class="btn" data-fb="${f.id}" data-done="${f.resolved_at?0:1}">${f.resolved_at?'Reopen':'Mark done'}</button>`,!f.resolved_at)).join('')||`<div class="glass card empty">${fb.error?'Feedback could not be loaded. Run supabase/schema.sql once.':'No feedback yet.'}</div>`}</div>
   <div class="sec">Recently submitted</div><div class="ixl">
   ${U.map(n=>row({color:'#2A9D8F',full_name:'✓'},esc(n.title),ago(n.created_at),'',n.payload?.page_id?`<button class="btn" data-v="${n.payload.page_id}">View page</button>`:'',!n.read_at,n.id)).join('')||'<div class="glass card empty">No submissions yet.</div>'}</div>`;
-  const done=async f=>{try{await f();await badge();inbox(el)}catch(e){fail(e)}};
+  const done=async f=>{try{await f();await Promise.all([badge(),inbox(el)])}catch(e){fail(e)}};
   el.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>done(async()=>{await rpc('decide_edit_request',{p_id:b.dataset.ok,p_approve:true,p_note:null});toast('Page reopened for the researcher')}));
   el.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>done(async()=>{await rpc('decide_edit_request',{p_id:b.dataset.no,p_approve:false,p_note:null});toast('Request declined')}));
   el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>done(async()=>creds(await App.fn({action:'reset_password',user_id:b.dataset.pw}),'New password ready')));
@@ -166,7 +166,7 @@ async function uploadPanel(p){
   <div class="row"><label class="check"><input type="checkbox" id="byname" checked><span>Take page numbers from file names (page_12.jpg is page 12)</span></label><label class="small muted">Otherwise start at <input id="st" type="number" min="1" value="${Math.max(0,...have)+1}" style="width:6rem;display:inline-block"></label></div>
   ${b.revision>1?'<label class="check"><input type="checkbox" id="carry" checked><span>Give each new page the same researchers and reviewers as the same page number in the previous revision</span></label>':''}
   <div class="ufl" id="fl"></div><div class="row"><button class="btn primary" id="up" disabled>Upload</button><div class="sp prog"><i id="pg"></i></div><span class="small muted" id="pt"></span></div>
-  <div class="small muted">Pages that already exist in this revision are skipped. To replace pages, make a new revision. Each image is saved in 3 small sizes to keep storage and downloads low.</div>`;
+  <div class="small muted">Pages that already exist in this revision are skipped. To replace pages, make a new revision. Each image is saved in up to 3 small sizes (the large zoom copy only when the scan is big enough to need it) to keep storage and downloads low.</div>`;
   const q=s=>p.querySelector(s),numOf=n=>{const m=/(\d+)(?!.*\d)/.exec(n.replace(/\.[^.]+$/,''));return m?+m[1]:null};
   function number(){const by=q('#byname').checked;let seq=+q('#st').value||1;const used=new Set();
     items.forEach(i=>{if(!i.manual)i.n=by?numOf(i.f.name):null});items.forEach(i=>{if(i.n!=null)used.add(i.n)});
@@ -183,12 +183,15 @@ async function uploadPanel(p){
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
   dz.addEventListener('drop',e=>add(e.dataTransfer.files));
   q('#byname').onchange=q('#st').onchange=()=>{items.forEach(i=>i.manual=false);number();draw()};
-  async function put(i){const bmp=await createImageBitmap(i.f);try{const[t,n,z]=await Promise.all([enc(bmp,260,.7),enc(bmp,1400,.82),enc(bmp,2600,.8)]);
+  async function put(i){const bmp=await createImageBitmap(i.f);try{const big=bmp.width>1500;/* a small scan needs no separate zoom copy */
+      const[t,n,z]=await Promise.all([enc(bmp,240,.65),enc(bmp,1400,.8),big?enc(bmp,2000,.72):null]);
       const{data:row,error}=await sb.from('pages').insert({batch_id:S.batch,page_number:i.n}).select().single();if(error)throw error;
       const up=(nm,x)=>sb.storage.from('pages').upload(`${row.id}/${nm}.webp`,x.blob,{contentType:'image/webp',upsert:true,cacheControl:'31536000'});
-      const rs=await Promise.all([up('thumb',t),up('normal',n),up('zoom',z)]),e2=rs.find(x=>x.error)?.error;
-      if(e2){await sb.from('pages').delete().eq('id',row.id);throw e2}
-      const u2=await sb.from('pages').update({thumb_path:`${row.id}/thumb.webp`,normal_path:`${row.id}/normal.webp`,zoom_path:`${row.id}/zoom.webp`,width:n.w,height:n.h}).eq('id',row.id);if(u2.error){await sb.from('pages').delete().eq('id',row.id);throw u2.error}}
+      const files=[`${row.id}/thumb.webp`,`${row.id}/normal.webp`,...(z?[`${row.id}/zoom.webp`]:[])];
+      const undo=async()=>{await sb.storage.from('pages').remove(files).catch(()=>{});await sb.from('pages').delete().eq('id',row.id)};
+      const rs=await Promise.all([up('thumb',t),up('normal',n),z&&up('zoom',z)].filter(Boolean)),e2=rs.find(x=>x.error)?.error;
+      if(e2){await undo();throw e2}
+      const u2=await sb.from('pages').update({thumb_path:files[0],normal_path:files[1],zoom_path:z?files[2]:null,width:n.w,height:n.h}).eq('id',row.id);if(u2.error){await undo();throw u2.error}}
     finally{bmp.close&&bmp.close()}}
   q('#up').onclick=async()=>{const todo=items.filter(i=>i.s==='new'&&!i.st),total=todo.length;let done=0,bad=0,fin=0;busy=true;draw();
     const work=async()=>{for(;;){const i=todo.shift();if(!i)return;i.st='work';draw();

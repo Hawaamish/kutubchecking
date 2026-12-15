@@ -17,11 +17,14 @@ function mark(text,terms){
   hit.forEach(([a,b])=>{if(b<=p||a>=to)return;a=Math.max(a,p);out+=esc(text.slice(p,a))+'<mark>'+esc(text.slice(a,b))+'</mark>';p=b});
   return out+esc(text.slice(p,Math.max(p,to)))+(Math.max(p,to)<text.length?' …':'');
 }
-async function all(table,cols,live){const out=[];for(let f=0;;f+=1000){let q=sb.from(table).select(cols).order('id');if(live)q=q.is('deleted_at',null);
-  const{data,error}=await q.range(f,f+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}}
+async function all(table,cols,live){const page=f=>{let q=sb.from(table).select(cols,f?{}:{count:'exact'}).order('id');if(live)q=q.is('deleted_at',null);return q.range(f,f+999)};
+  const first=await page(0);if(first.error)throw first.error;
+  const out=first.data||[],n=first.count||0;if(out.length<1000||n<=1000)return out;
+  const rest=await Promise.all(Array.from({length:Math.ceil(n/1000)-1},(_,i)=>page((i+1)*1000)));
+  rest.forEach(r=>{if(r.error)throw r.error;out.push(...r.data)});return out}
 async function load(){
   const[co,ms,pg,bt,pf]=await Promise.all([all('callouts','id,page_id,author_id,number,status,body_text',1),all('messages','id,callout_id,author_id,body_text',1),
-    all('pages','id,page_number,batch_id'),all('batches','*'),all('profiles','id,full_name,email,color')]);
+    all('pages','id,page_number,batch_id'),all('batches','id,name,revision,archived'),all('profiles','id,full_name,email,color')]);
   const P=new Map(pg.map(x=>[x.id,x])),B=new Map(bt.map(x=>[x.id,x])),U=new Map(pf.map(x=>[x.id,x])),R=new Map();
   ms.forEach(m=>{(R.get(m.callout_id)||R.set(m.callout_id,[]).get(m.callout_id)).push(m)});
   const nm=a=>U.get(a)?.full_name||U.get(a)?.email||'Someone',admin=App.me.role==='admin';
@@ -50,7 +53,7 @@ async function mount(el){
     <div class="sres"><div class="empty">Loading notes…</div></div></div>`;
   const q=s=>el.querySelector(s),inp=q('input'),res=q('.sres');let shown=STEP,on=-1,tm=0;
   inp.value=S.q;
-  try{if(!S.data||Date.now()-S.at>45000)await load()}catch(e){res.innerHTML=`<div class="glass card empty">Search could not load: ${esc(e.message)}</div>`;return}
+  try{if(!S.data||Date.now()-S.at>300000)await load()}catch(e){res.innerHTML=`<div class="glass card empty">Search could not load: ${esc(e.message)}</div>`;return}
   const opts=(key,label,pairs)=>{const s=q(`[data-f=${key}]`),m=new Map(pairs);if(S[key]&&!m.has(S[key]))S[key]='';
     s.innerHTML=`<option value="">${label}</option>`+[...m].sort((a,b)=>a[1].localeCompare(b[1])).map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');s.value=S[key];s.onchange=()=>{S[key]=s.value;draw()}};
   opts('batch','All projects',S.data.map(x=>[x.batch,x.book]));opts('who','Everyone',S.data.map(x=>[x.author,x.who]));

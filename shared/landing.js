@@ -41,7 +41,8 @@ function mount(root){
   root.querySelectorAll('.ld-vine svg').forEach((v,i)=>{const run=()=>{v.classList.remove('go');void v.getBoundingClientRect();v.classList.add('go')};
     setTimeout(()=>{run();const iv=setInterval(()=>{if(!root.isConnected)return clearInterval(iv);run()},14000)},500+i*1900)});
   /* the hall shifts a little with the pointer */
-  root.addEventListener('pointermove',e=>{const r=root.getBoundingClientRect();root.style.setProperty('--mx',((e.clientX-r.left)/r.width*2-1).toFixed(3));root.style.setProperty('--my',((e.clientY-r.top)/r.height*2-1).toFixed(3))});
+  let pq=0,pe=null,pr=null;addEventListener('resize',()=>pr=null);
+  root.addEventListener('pointermove',e=>{pe=e;pq||(pq=requestAnimationFrame(()=>{pq=0;const r=pr||(pr=root.getBoundingClientRect());root.style.setProperty('--mx',((pe.clientX-r.left)/r.width*2-1).toFixed(2));root.style.setProperty('--my',((pe.clientY-r.top)/r.height*2-1).toFixed(2))}))},{passive:true});
   /* the quill rests in its inkpot, dips, crosses to the margin and writes a flourish, then returns */
   const ink=$('#ldink'),q=$('#ldq'),L=ink.getTotalLength(),s0=ink.getPointAtLength(0),s1=ink.getPointAtLength(L),pot={x:452,y:60};
   ink.style.strokeDasharray=L;

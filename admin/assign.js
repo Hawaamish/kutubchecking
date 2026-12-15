@@ -62,11 +62,12 @@ function remindOne(p,note){
 
 /* ---------- one person ---------- */
 async function detail(host,p,refresh){
-  host.innerHTML='<div class="glass card empty">Loading…</div>';
+  host._t=(host._t||0)+1;host.innerHTML='<div class="glass card empty">Loading…</div>';
   try{p.role==='researcher'?await researcher(host,p,refresh):await reviewer(host,p,refresh)}catch(e){host.innerHTML=`<div class="glass card warn">${esc(missing(e)?NEED:e.message)}</div>`}}
 const head=(p,extra)=>`<div class="row tdh"><span class="tav sm" style="--c:${esc(p.color||'#888')}">${esc(Mention.initials(p.full_name||p.email))}</span><div class="sp"><h2 style="margin:0">${esc(p.full_name||p.email)}</h2><div class="muted small">${esc(p.email)} · ${esc(p.role)}</div></div>${extra||''}<button type="button" class="ib" data-act="close" title="Close details" aria-label="Close details">${icon('x',16)}</button></div>`;
 const chipsFor=(groups,cls)=>groups.map(([b,L])=>`<div class="pgrp"><div class="pgn">${esc(b)} <span class="muted small">· ${L.length}</span></div><div class="pchips">${L.map(cls).join('')}</div></div>`).join('')||'<div class="muted small">Nothing here.</div>';
 async function researcher(host,p,refresh){
+  const tok=host._t;
   let rows,hist=[];
   try{rows=await all(()=>sb.from('researcher_assignments').select('page_id,status,due_date,locked,pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'))}
   catch(e){if(!missing(e))throw e;rows=await all(()=>sb.from('researcher_assignments').select('page_id,status,pages(id,page_number,batch_id,batches(name))').eq('researcher_id',p.id).order('page_id'))}
@@ -78,6 +79,7 @@ async function researcher(host,p,refresh){
     return`<button type="button" class="pchip ${r.status==='submitted'?'sub':''} ${r.locked&&r.status!=='submitted'?'lck':''} ${i&&i.cls==='over'?'ovd':''}" data-a="${r.pages.id}" title="Page ${r.pages.page_number} · ${r.locked&&r.status!=='submitted'?'Locked':LAB[r.status]||r.status}${i?' · '+i.label:''}">${r.pages.page_number}${r.locked&&r.status!=='submitted'?icon('lock',10):''}</button>`};
   const chipH=r=>`<button type="button" class="pchip ${r.hidden?'hid':''}" data-h="${r.pages.id}" title="Page ${r.pages.page_number} · taken back ${new Date(r.removed_at).toLocaleDateString()} · ${r.hidden?'hidden from them':'visible to them'}">${r.pages.page_number}${r.hidden?icon('clean',11):''}</button>`;
   const lockedN=rows.filter(r=>r.locked&&r.status!=='submitted').length,dueN=rows.filter(r=>r.due_date).length;
+  if(host._t!==tok)return;
   host.innerHTML=`<div class="glass card list">${head(p,`<button class="btn" data-act="rem">${icon('send',15)} Remind</button>`)}
     <div class="rh-stats"><span><b>${rows.length}</b>assigned now</span><span><b>${rows.filter(r=>r.status==='submitted').length}</b>submitted</span><span><b>${lockedN}</b>locked</span><span><b>${hist.length}</b>taken back</span></div>
     <div class="sec" style="margin-top:.2rem">Assigned now · ${rows.length}</div>
@@ -116,9 +118,10 @@ async function researcher(host,p,refresh){
   act('rea',()=>give([...H]));act('reaall',()=>give(hist.map(r=>r.pages.id)));
 }
 async function reviewer(host,p,refresh){
-  let rows=null;
+  const tok=host._t;let rows=null;
   for(const c of['reviewer_id','user_id','profile_id']){try{rows=await all(()=>sb.from('reviewer_assignments').select('page_id,pages(id,page_number,batch_id,batches(name))').eq(c,p.id).order('page_id'));break}catch(e){if(c==='profile_id')throw e}}
   rows=(rows||[]).filter(r=>r.pages);const A=new Set();
+  if(host._t!==tok)return;
   host.innerHTML=`<div class="glass card list">${head(p)}<div class="sec" style="margin-top:.2rem">Pages to review · ${rows.length}</div>
     ${rows.length?`<div class="selbar"><label class="small muted">From page<input id="sf" type="number" min="1" placeholder="1"></label><label class="small muted">To page<input id="st" type="number" min="1" placeholder="last"></label>
       <div class="seltools"><button class="btn" data-act="rng">Select range</button><button class="btn" data-act="all">Select all</button><button class="btn" data-act="none">Clear</button></div></div>`:''}

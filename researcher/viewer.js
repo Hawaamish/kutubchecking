@@ -1,15 +1,22 @@
 /* Researcher viewer: zoom/pan, pen with shape snapping, margin callouts with branches, autosave */
 const R=(()=>{
 const{sb,toast,rpc,btn,icon}=App,{MG,MT,MB,CW}=Geo,uid=()=>crypto.randomUUID(),ok=async p=>{const r=await p;if(r&&r.error)throw r.error;return r};
-const urls=new Map();
+const urls=new Map(),MAXURLS=60,MAXCACHE=250;
 /* many thumbnails arrive together: report their size in one request */
 let egress=0,egT=0;
 const logEgress=n=>{egress+=n;egT||(egT=setTimeout(()=>{const p=Math.min(egress,2e7);egress=egT=0;sb.rpc('log_egress',{p_bytes:p}).then(()=>{})},4000))};
-function imgUrl(path){let p=urls.get(path);if(!p){p=load(path);urls.set(path,p);p.then(u=>{if(!u||!u.startsWith('blob:'))urls.delete(path)},()=>urls.delete(path))}return p}
-async function load(path){
-  const sign=async t=>(await sb.storage.from('pages').createSignedUrl(path,t)).data?.signedUrl;
-  try{const c=await caches.open('pages-v1'),k=new Request('https://cache.local/'+path);let r=await c.match(k);
-    if(!r){const f=await fetch(await sign(300));if(!f.ok)throw 0;f.clone().blob().then(b=>logEgress(b.size));await c.put(k,f.clone());r=f}
+/* Each file is downloaded once per device: kept in the browser's own cache, so opening it again costs no egress.
+   Old blob URLs are released, and the cache is kept to a fixed number of files. */
+function imgUrl(path,bucket='pages'){const key=bucket+'/'+path;let p=urls.get(key);
+  if(p){urls.delete(key);urls.set(key,p);return p}
+  p=load(path,bucket);urls.set(key,p);p.then(u=>{if(!u||!u.startsWith('blob:'))urls.delete(key)},()=>urls.delete(key));
+  while(urls.size>MAXURLS){const[k,old]=urls.entries().next().value;urls.delete(k);old.then(u=>{u&&u.startsWith('blob:')&&setTimeout(()=>URL.revokeObjectURL(u),30000)},()=>{})}
+  return p}
+async function load(path,bucket){
+  const sign=async t=>(await sb.storage.from(bucket).createSignedUrl(path,t)).data?.signedUrl,name=bucket==='pages'?'pages-v1':'att-v1';
+  try{const c=await caches.open(name),k=new Request('https://cache.local/'+bucket+'/'+path);let r=await c.match(k);
+    if(!r){const f=await fetch(await sign(300));if(!f.ok)throw 0;f.clone().blob().then(b=>logEgress(b.size));await c.put(k,f.clone());r=f;
+      c.keys().then(L=>{if(L.length>MAXCACHE)return Promise.all(L.slice(0,L.length-MAXCACHE).map(x=>c.delete(x)))}).catch(()=>{})}
     return URL.createObjectURL(await r.blob())}catch{return sign(3600)}
 }
 /* shortcut list: [icon, button, what it does, key] */
@@ -46,7 +53,7 @@ async function openPage(row,back,nav,swap){
   let g=null,pinch=null,chipEl=null,space=false,hi=false,tm={},fns={},idleT=0,rt=null;const rl=$('#rl'),t0=Date.now(),tmr=setInterval(()=>{$('#tm').textContent=Math.floor((Date.now()-t0)/6e4)+' min'},20000);
   const px=p=>[MG+p[0]*V.W,MT+p[1]*V.W],un=p=>[(p[0]-MG)/V.W,(p[1]-MT)/V.W],r4=n=>Math.round(n*1e4)/1e4;
   /* world position of a pointer, measured from the page element itself: still right if the stage was scrolled by a focused note or the page is mid-animation */
-  const wp=e=>{const r=wd.getBoundingClientRect();return[(e.clientX-r.left)/V.s,(e.clientY-r.top)/V.s]};
+  const wp=(e,r=wd.getBoundingClientRect())=>[(e.clientX-r.left)/V.s,(e.clientY-r.top)/V.s];
   /* a running zoom animation or a browser scroll must never move the page under the pen */
   const stopAnim=()=>{if(!wd.classList.contains('anim'))return;try{const m=new DOMMatrix(getComputedStyle(wd).transform);V.tx=m.e;V.ty=m.f;V.s=m.a}catch{}
     wd.classList.remove('anim');wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;$('#pc').textContent=Math.round(V.s*100)+'%'};
@@ -114,7 +121,15 @@ async function openPage(row,back,nav,swap){
       return`<g opacity="${sc&&c.id!==V.sel?.45:1}"><circle cx="${a[0]}" cy="${a[1]}" r="${c.id===V.sel?15:11}" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${a[0]}" y="${a[1]+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" style="paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px">${c.number}</text>${c.status==='resolved'?`<g transform="translate(${a[0]+14},${a[1]-14}) scale(1.8)"><circle r="7.5" fill="#2a9d6f" stroke="#fff" stroke-width="1.4"/><path d="M-3.4 .2l2.3 2.3 4.2-4.6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`:''}</g>`}).join('');
     V.pop=null;
   }
-  function liveDraw(){$('#lv').innerHTML=g?.shape?shape({kind:g.shape.kind,geometry:g.shape.geo},'snap'):g?`<path clip-path="url(#pgc)" d="M${g.pts.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')}" stroke="${col}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:''}
+  /* the live stroke is one persistent path that only grows, redrawn at most once per frame */
+  let lp=null,ld='',lend=0,lraf=0;
+  function liveDraw(){if(lraf)return;lraf=requestAnimationFrame(()=>{lraf=0;const lv=$('#lv');
+    if(!g){lv.textContent='';lp=null;return}
+    if(g.shape){lv.innerHTML=shape({kind:g.shape.kind,geometry:g.shape.geo},'snap');lp=null;return}
+    if(!lp||!lv.contains(lp)){lv.innerHTML=`<path clip-path="url(#pgc)" stroke="${col}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;lp=lv.firstChild;ld='';lend=0}
+    if(lend>g.pts.length){ld='';lend=0}
+    for(;lend<g.pts.length;lend++){const p=g.pts[lend];ld+=(lend?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}
+    lp.setAttribute('d',ld)})}
   const H={u:[],r:[]},hUpd=()=>{$('#un').disabled=V.locked||!H.u.length;$('#re').disabled=V.locked||!H.r.length},hPush=e=>{H.u.push(e);H.r.length=0;hUpd()};
   const undo=()=>{if(V.locked)return;const e=H.u.pop();if(e){e.undo();H.r.push(e);hUpd()}},redo=()=>{if(V.locked)return;const e=H.r.pop();if(e){e.redo();H.u.push(e);hUpd()}};
   async function setDel(t,o,f){o.del=f;render();o.q=(o.q||o.p||Promise.resolve()).catch(()=>{}).then(()=>ok(sb.from(t).update({deleted_at:f?new Date().toISOString():null}).eq('id',o.id)));
@@ -133,14 +148,15 @@ async function openPage(row,back,nav,swap){
   function meta(c,e){const l=(c.body.text||'').trim().split('\n')[0];e.querySelector('.mpv').textContent=l||'Empty note';Thread.strip(e.querySelector('.mst'),c.body.files,V.loc);
     e.querySelector('.rtk').hidden=c.status!=='resolved';e.classList.toggle('done',c.status==='resolved')}
   async function attach(c,e,f){if(V.locked||!f)return;let blob=f,mime=f.type,ext='pdf';
-    if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=b.width*k;cv.height=b.height*k;
-      cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);blob=await new Promise(r=>cv.toBlob(r,'image/webp',.82));mime='image/webp';ext='webp'}
+    if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1400/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=Math.round(b.width*k);cv.height=Math.round(b.height*k);
+      cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();blob=await new Promise(r=>cv.toBlob(r,'image/webp',.78));mime='image/webp';ext='webp'}
     else if(f.type.startsWith('audio/')){mime=f.type.split(';')[0];ext=Voice.ext(mime);if(blob.size>Voice.MAX_BYTES)return toast('That voice note is too large',1)}
     else if(f.type!=='application/pdf')return toast('Only images, PDFs and voice notes can be attached',1);
-    if(blob.size>10e6)return toast('That file is over 10 MB',1);
+    if(blob.size>5e6)return toast('That file is over 5 MB',1);
     const p=`${pg.id}/${me.id}/${uid()}.${ext}`,n=f.name||'Pasted image';
-    try{await c.p;await track(ok(sb.storage.from('attachments').upload(p,blob,{contentType:mime})));
-      await ok(sb.from('attachments').insert({callout_id:c.id,owner_id:me.id,storage_path:p,name:n,mime,size_bytes:blob.size}));
+    try{await c.p;await track(ok(sb.storage.from('attachments').upload(p,blob,{contentType:mime,cacheControl:'31536000'})));
+      const ins=await sb.from('attachments').insert({callout_id:c.id,owner_id:me.id,storage_path:p,name:n,mime,size_bytes:blob.size});
+      if(ins.error){await sb.storage.from('attachments').remove([p]).catch(()=>{});throw ins.error}
       V.loc[p]=URL.createObjectURL(blob);c.body.files.push({p,n,m:mime,...(f.dur?{d:f.dur}:{})});files(e,c);later('c'+c.id,()=>saveCo(c),200);layout()}catch(er){toast(er.message,1)}}
   /* voice note: tap the mic, speak, tap send. The bar shows inside `host` (the note card or the enlarged note's footer) */
   async function voice(c,e,host){if(V.locked||host.classList.contains('vn-on'))return;const r=await Voice.record(host,{onChange:layout});if(r)await attach(c,e,r)}
@@ -150,7 +166,7 @@ async function openPage(row,back,nav,swap){
     const t=e.querySelector('textarea'),fi=e.querySelector('input'),fit=()=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
     t.value=c.body.text||'';t.readOnly=V.locked;App.bidi(t);e.querySelectorAll('.at,.vn,.dl,.sdg').forEach(b=>b.hidden=V.locked);if(!Voice.ok)e.querySelector('.vn').hidden=true;
     e.querySelectorAll('.sd').forEach(b=>b.onclick=()=>setSide(c,b.dataset.sd));
-    t.oninput=()=>{c.body.text=c.body_text=t.value;if(c.bt)c.bt.value=t.value;meta(c,e);fit();layout();later('c'+c.id,()=>saveCo(c))};
+    t.oninput=()=>{c.body.text=c.body_text=t.value;if(c.bt)c.bt.value=t.value;meta(c,e);fit();layoutSoon();later('c'+c.id,()=>saveCo(c))};
     t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
     e.querySelector('.ex').onclick=()=>bubbleFor(c,e);e.querySelector('.mst').onclick=ev=>{ev.stopPropagation();bubbleFor(c,e)};e.querySelector('.at').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''};
     e.querySelector('.vn').onclick=ev=>{ev.stopPropagation();voice(c,e,e)};
@@ -162,11 +178,12 @@ async function openPage(row,back,nav,swap){
     Bubble.show({key:c.id,color:col,number:c.number,title:'Note '+c.number+(c.status==='resolved'?' · ✓ Resolved':''),sub:'Page '+pg.page_number,from:{x:r.left+r.width/2,y:r.top+20},onClose:()=>{c.onFiles=null;c.bt=null},
       build:box=>{box.innerHTML=`<div class="chat"><div class="cm note" style="--c:${col}"><div class="cmh"><b>${App.esc(me.full_name||me.email||'You')}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span></div><textarea dir="auto" placeholder="Write your research… take your time."></textarea><div class="fl"></div></div></div>${ed?'<div class="bf"><button class="btn at2">Attach</button>'+(Voice.ok?'<button class="btn vn2" title="Record a voice note">Voice note</button>':'')+'<button class="btn dl2">Delete note</button><span class="muted small">Paste images with Ctrl+V</span></div><input type="file" hidden accept="image/*,application/pdf">':''}`;
         const t=box.querySelector('textarea'),ct=e.querySelector('textarea');t.value=c.body.text||'';t.readOnly=!ed;c.bt=t;App.bidi(t);
-        t.oninput=()=>{c.body.text=c.body_text=t.value;ct.value=t.value;ct.dir=t.dir;ct.style.height='auto';ct.style.height=ct.scrollHeight+'px';meta(c,e);layout();later('c'+c.id,()=>saveCo(c))};
+        t.oninput=()=>{c.body.text=c.body_text=t.value;ct.value=t.value;ct.dir=t.dir;ct.style.height='auto';ct.style.height=ct.scrollHeight+'px';meta(c,e);layoutSoon();later('c'+c.id,()=>saveCo(c))};
         t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
         c.onFiles=()=>fileList(box.querySelector('.fl'),c);c.onFiles();
         if(ed){box.querySelector('.dl2').onclick=async()=>{await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input'),vb=box.querySelector('.vn2');if(vb)vb.onclick=()=>voice(c,e,box.querySelector('.bf'));box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
         setTimeout(()=>t.focus({preventScroll:true}),60)}})}
+  let lq=0;const layoutSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;layout()}))};
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&!c.del)){e.classList.add('leave');cds.delete(id);setTimeout(()=>e.remove(),230)}
     const items=V.co.filter(c=>!c.del).map(c=>({c,m:V.marks.find(m=>m.id===c.mark_id)})).filter(x=>x.m).map(x=>({...x,e:cardEl(x.c)}));
@@ -211,7 +228,7 @@ async function openPage(row,back,nav,swap){
     e.style.left=(V.tx+(x+w)*V.s+10)+'px';e.style.top=(V.ty+(y+h/2)*V.s-16)+'px';e.onclick=()=>{clearChip();mkCallout(m)};stg.append(e);chipEl=e;setTimeout(()=>e===chipEl&&clearChip(),6000)}
 
   /* ----- zoom / pan ----- */
-  const Z=App.stage({V,stg,wd,pc:$('#pc'),key:'rs.zoom',onZoom:()=>{if(V.s>1.5&&!hi&&pg.zoom_path){hi=true;imgUrl(pg.zoom_path).then(u=>{const i=new Image();i.onload=()=>{pi.src=u};i.src=u})}}});
+  const Z=App.stage({V,stg,wd,pc:$('#pc'),key:'rs.zoom',onZoom:()=>{if(V.s>2&&!hi&&pg.zoom_path){hi=true;imgUrl(pg.zoom_path).then(u=>{const i=new Image();i.onload=()=>{pi.src=u};i.src=u})}}});
   const{setT,zoomAt}=Z,fit=m=>Z.fit(m,[...cds.values()]);
   const ctr=()=>{const r=stg.getBoundingClientRect();return[r.width/2,r.height/2]};
   stg.onwheel=Z.wheel;
@@ -245,7 +262,7 @@ async function openPage(row,back,nav,swap){
     if(!g||(g.id!=null&&g.id!==e.pointerId))return;
     if(g.m==='pan'){V.tx=g.tx+e.clientX-g.x;V.ty=g.ty+e.clientY-g.y;g.moved=Math.hypot(e.clientX-g.x,e.clientY-g.y);setT()}
     else if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
-      const L=e.getCoalescedEvents?e.getCoalescedEvents():[];let mv=false;for(const c of(L.length?L:[e])){const w=wp(c);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);if(D(w,g.hold)>3.5/V.s){g.hold=w;mv=true}}}
+      const L=e.getCoalescedEvents?e.getCoalescedEvents():[];let mv=false;const rc=wd.getBoundingClientRect();for(const c of(L.length?L:[e])){const w=wp(c,rc);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);if(D(w,g.hold)>3.5/V.s){g.hold=w;mv=true}}}
       /* a resting pen keeps sending tiny pressure/tilt events: only real movement restarts the hold-to-snap timer */
       if(mv){liveDraw();arm()}else if(g.pts.length!==g.drawn){liveDraw()}g.drawn=g.pts.length}
     else if(g.m==='er')erase(wp(e),g.b)};
@@ -324,7 +341,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
 
   /* ----- load ----- */
   const f=(t,s)=>sb.from(t).select(s).eq('page_id',pg.id).eq('author_id',me.id);
-  setTimeout(()=>reveal(),8000);
+  setTimeout(()=>{if(el.isConnected)reveal()},8000);
   const[ik,mk,co,rq,u]=await Promise.all([f('ink_layers','data').maybeSingle(),f('marks','id,kind,geometry').is('deleted_at',null),f('callouts','id,mark_id,number,side,body,body_text,status').is('deleted_at',null),
     row.history?{data:[]}:sb.from('edit_requests').select('id').eq('page_id',pg.id).eq('researcher_id',me.id).eq('status','pending'),imgUrl(pg.normal_path)]);
   if(!el.isConnected)return;/* closed while still loading */
@@ -342,7 +359,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   reveal();
   const seen='rs.keys.seen.'+me.id;let first=true;try{first=!localStorage.getItem(seen)}catch{}
   if(first&&el.isConnected){showKeys(true);try{localStorage.setItem(seen,'1')}catch{}}
-  const nx=nav&&nav[idx+1];if(nx&&!navigator.connection?.saveData)setTimeout(()=>imgUrl(nx.pages.normal_path),800);
+  /* the next page is fetched only when it is opened: no downloads for pages that are never viewed */
   /* a thread resolved (or reopened) by a reviewer shows up here without reopening the page */
   rt=sb.channel('rco-'+pg.id+'-'+Date.now()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'callouts',filter:'page_id=eq.'+pg.id},p=>{const c=V.co.find(x=>x.id===p.new?.id);
     if(c&&p.new.status&&c.status!==p.new.status){c.status=p.new.status;const e=cds.get(c.id);e&&meta(c,e);draw()}}).subscribe();

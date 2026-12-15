@@ -2,15 +2,17 @@
 const Researcher=(()=>{
 const{sb,esc,toast,icon}=App,LAB={assigned:'Not started',draft:'In progress',submitted:'Submitted',reopened:'Editing again'};
 const SEL='pages(id,page_number,thumb_path,normal_path,zoom_path,batches(name))';
-let hf=null,tmr=0;
+let hf=null,tmr=0,gen=0;
 const label=r=>r.locked&&r.status!=='submitted'?'Locked':LAB[r.status]||r.status;
 async function load(me){
-  let r=await sb.from('researcher_assignments').select('status,due_date,locked,'+SEL).eq('researcher_id',me.id);
+  const q=(cols)=>sb.from('researcher_assignments').select(cols+SEL).eq('researcher_id',me.id);
+  const [ra,h]=await Promise.all([q('status,due_date,locked,'),sb.from('researcher_assignment_history').select('prev_status,'+SEL).eq('researcher_id',me.id)]);
+  let r=ra;
   /* before the database update 2 is run these columns do not exist yet */
-  if(r.error&&/due_date|locked|column/i.test(r.error.message))r=await sb.from('researcher_assignments').select('status,'+SEL).eq('researcher_id',me.id);
+  if(r.error&&/due_date|locked|column/i.test(r.error.message))r=await q('status,');
   if(r.error)throw r.error;
   const rows=(r.data||[]).filter(x=>x.pages).sort((a,b)=>a.pages.batches.name.localeCompare(b.pages.batches.name)||a.pages.page_number-b.pages.page_number);
-  let prev=[];const h=await sb.from('researcher_assignment_history').select('prev_status,'+SEL).eq('researcher_id',me.id);
+  let prev=[];
   if(!h.error)prev=(h.data||[]).filter(x=>x.pages).map(x=>({status:x.prev_status||'submitted',history:true,locked:true,pages:x.pages}))
     .sort((a,b)=>a.pages.batches.name.localeCompare(b.pages.batches.name)||a.pages.page_number-b.pages.page_number);
   return{rows,prev}}
@@ -43,9 +45,10 @@ function celebrate(){
   document.body.append(b);setTimeout(()=>b.remove(),1200)}
 async function home(me,v,again){
   if(!again){document.removeEventListener('rs-notify',hf);hf=e=>{if(!v.isConnected)return document.removeEventListener('rs-notify',hf);if(/^(edit_|pages_|remind|due)/.test(e.detail.kind)&&!document.querySelector('.vw'))home(me,v,1)};document.addEventListener('rs-notify',hf)}
-  clearInterval(tmr);
+  clearInterval(tmr);const my=++gen;
   if(!again)v.innerHTML='<div class="empty">Loading your pages…</div>';/* a refresh keeps the screen until the new one is ready */
-  let rows,prev;try{({rows,prev}=await load(me))}catch(e){return toast(e.message,1)}
+  let rows,prev;try{({rows,prev}=await load(me))}catch(e){if(my===gen&&!again){v.innerHTML='<div class="empty">Could not load your pages. <button class="btn" id="rt">Try again</button></div>';v.querySelector('#rt').onclick=()=>home(me,v)}return toast(e.message,1)}
+  if(my!==gen||!v.isConnected)return;/* a newer refresh took over */
   if(!rows.length&&!prev.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet. Your admin will assign some.</div>';fab(v);return}
   const by={};rows.forEach(r=>(by[r.pages.batches.name]??=[]).push(r));
   const total=rows.length,done=rows.filter(r=>r.status==='submitted').length,todo=rows.filter(pending),notStarted=todo.filter(r=>r.status==='assigned').length;
@@ -62,11 +65,11 @@ async function home(me,v,again){
     ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}
     <div class="subpad"></div>${total?submitPill(done,total,todo.length):''}`;
   fab(v);
-  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u)}}),{rootMargin:'250px'});
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);R.imgUrl(e.target.dataset.p).then(u=>e.target.src=u).catch(()=>{})}}),{rootMargin:'250px'});
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&io.observe(i));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
   v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));
-  {const k=App.peek();if(k&&rows.some(r=>r.pages.id===k.id))open(k.id)}
+  if(!again){const k=App.peek();if(k&&rows.some(r=>r.pages.id===k.id))open(k.id)}
   v.querySelectorAll('.pc2[data-h]').forEach(c=>c.onclick=()=>R.openPage(prev.find(r=>r.pages.id===c.dataset.h),back,prev));
   /* calendar: tap a day to list the pages due then */
   const dl=v.querySelector('#dayl');

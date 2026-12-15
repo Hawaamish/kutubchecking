@@ -15,7 +15,7 @@ const map=r=>({id:r.id,page_id:r.page_id,batch_id:r.batch_id,author_id:r.author_
 
 async function mount(el){
   cur&&cur.destroy();
-  const me=App.me,FM=FL(me),token={};let rows=[],ppl={},team=[],F='all',Q='',REV='',PG='',GRP=false,sel=null,unreadAll=0,more=false,ch=null,timer=0;const seen=new Set(),dirty=new Set();
+  const me=App.me,FM=FL(me),token={};let rows=[],ppl={},team=[],F='all',Q='',REV='',PG='',GRP=false,sel=null,unreadAll=0,more=false,cursor=null,ch=null,timer=0;const seen=new Set(),dirty=new Set();
   el.innerHTML=`<div class="hub"><section class="hl"><div class="hban" id="hban"></div>
     <div class="htool"><input class="hq" type="search" placeholder="Search notes, replies, people or page numbers" aria-label="Search threads"><select id="hrev" title="Project revision"></select><select id="hpg" title="Page"></select><button class="btn" id="hgrp" title="Group threads by page">${icon('layers',16)}<span>By page</span></button></div>
     <div class="hf" id="hf"></div><div class="hscroll"><div class="hlist"></div></div></section>
@@ -29,15 +29,15 @@ async function mount(el){
   const flip=(c,u)=>{if(c.unread===u)return;c.unread=u;setTotal(unreadAll+(u?1:-1))};
   /* ----- data ----- */
   async function load(older){
-    const args={p_limit:LIM};if(older&&rows.length)args.p_before=rows[rows.length-1].lastAt;
+    const args={p_limit:LIM};if(older&&cursor)args.p_before=cursor;
     const[r,pp]=await Promise.all([sb.rpc('inbox_threads',args),Object.keys(ppl).length?null:sb.from('profiles').select('id,full_name,email,color,role,active')]);
     if(r.error)throw r.error;
     if(pp){if(pp.error)throw pp.error;(pp.data||[]).forEach(p=>ppl[p.id]=p);team=(pp.data||[]).filter(p=>p.active&&['admin','reviewer'].includes(p.role))}
-    const got=(r.data||[]).map(map);more=got.length>=LIM;
+    const got=(r.data||[]).map(map);more=got.length>=LIM;if(got.length)cursor=got[got.length-1].lastAt;
     if(older){const have=new Set(rows.map(x=>x.id));rows.push(...got.filter(x=>!have.has(x.id)))}else{rows=got;setTotal(got.length?got[0].total:0)}}
   async function setRead(c,read){
     const u=!read&&(c.last?c.last.author_id!==me.id:c.assigned_to===me.id);flip(c,u);
-    const{error}=await sb.from('thread_reads').upsert({user_id:me.id,callout_id:c.id,last_read_at:read?new Date().toISOString():new Date(0).toISOString()});if(error)toast(error.message,1)}
+    const{error}=await sb.from('thread_reads').upsert({user_id:me.id,callout_id:c.id,last_read_at:read?new Date().toISOString():new Date(0).toISOString()});if(error){flip(c,!u);toast(error.message,1)}}
   /* Ignore: clears the thread from this person's inbox only. It comes back by itself if someone writes in it again. */
   async function ignore(c){const was=c.unread;
     const{error}=await sb.rpc('ignore_thread',{p_callout:c.id});
@@ -45,7 +45,7 @@ async function mount(el){
     const i=rows.findIndex(x=>x.id===c.id);if(i>=0)rows.splice(i,1);if(was)setTotal(unreadAll-1);
     if(sel===c.id){sel=null;const d=q('.hdet');if(d&&!App.compact())d.innerHTML=`<div class="hempty">${icon('inbox',44)}<b>Select a thread</b><span class="small">Read it, reply, tag a teammate with @, or jump to the page. J and K move up and down.</span></div>`;document.querySelector('.hubd .bk')?.click()}
     list();toast('Cleared from your inbox. It returns if someone replies.')}
-  async function resolve(c){const to=c.status==='resolved'?(c.count?'in_discussion':'open'):'resolved',{error}=await sb.from('callouts').update({status:to}).eq('id',c.id);if(error)return toast(error.message,1);c.status=to;toast(to==='resolved'?'Thread resolved':'Thread reopened');
+  async function resolve(c){const to=c.status==='resolved'?(c.count?'in_discussion':'open'):'resolved',{error}=await sb.from('callouts').update({status:to}).eq('id',c.id);if(error)return toast(error.message,1);c.status=to;(c.rf||[]).forEach(f=>f());toast(to==='resolved'?'Thread resolved':'Thread reopened');
     const r=q(`.hrow[data-c="${c.id}"]`);if(r&&!FM[F](c)){r.classList.add('out');setTimeout(list,240)}else list()}
   /* ----- list ----- */
   const visible=()=>rows.filter(FM[F]).filter(r=>!REV||r.batch_id===REV).filter(r=>!PG||r.page_id===PG).filter(r=>!Q||`${r.body_text} ${nm(r.author_id)} ${r.last?.body_text||''} page ${r.pageNo} ${r.project}`.toLowerCase().includes(Q));
@@ -67,7 +67,7 @@ async function mount(el){
       <div class="hl3">${c.status==='resolved'?`<span class="hdone" title="Resolved">${icon('tick',17)}</span>`:`<i class="sd2 st-${esc(c.status)}"></i>`}<span>${esc(Thread.stText[c.status]||c.status)}</span>${c.count?`<span>· ${c.count} repl${c.count===1?'y':'ies'}</span>`:''}${c.assigned_to&&c.assigned_to!==me.id?`<span>· → ${esc(nm(c.assigned_to))}</span>`:''}</div></div>
       ${c.unread?'<i class="ud" title="Unread"></i>':''}<div class="hact"><button data-a="res" title="${c.status==='resolved'?'Reopen':'Resolve'}" aria-label="Resolve">${icon('check',16)}</button><button data-a="rd" title="${c.unread?'Mark read':'Mark unread'}" aria-label="Toggle read">${icon('eye',16)}</button><button data-a="go" title="Go to page" aria-label="Go to page">${icon('go',16)}</button><button data-a="ig" title="Ignore: clear from inbox" aria-label="Ignore">${icon('x',16)}</button></div></div></div>`};
   /* several changes in one moment (a reply, a status, a read mark) redraw the inbox once */
-  let lq=0;const listSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;list()}))};
+  let lq=0,qt=0;const listSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;list()}))};
   function list(){
     if(!hub.isConnected)return destroy();
     banner();selects();
@@ -81,7 +81,8 @@ async function mount(el){
     if(more&&!Q&&F==='all'&&!REV&&!PG)html+='<button class="btn hmore">Load older threads</button>';
     q('.hlist').innerHTML=html||`<div class="hempty">${icon('inbox',40)}<b>${F==='all'&&!Q&&!REV&&!PG?'No threads yet':'Nothing here'}</b><span class="small">${F==='all'&&!Q&&!REV&&!PG?'Replies and assigned notes show up here.':'Try another filter or clear the search.'}</span></div>`;
     const mo=q('.hmore');mo&&(mo.onclick=async e=>{e.target.disabled=true;try{await load(true);list()}catch(er){toast(er.message,1);e.target.disabled=false}});
-    q('.hlist').querySelectorAll('.hrow').forEach(r=>{const c=rows.find(x=>x.id===r.dataset.c);c.flash=false;swipe(r,c);
+    const byId=new Map(rows.map(x=>[x.id,x]));
+    q('.hlist').querySelectorAll('.hrow').forEach(r=>{const c=byId.get(r.dataset.c);c.flash=false;swipe(r,c);
       r.onclick=e=>{if(r._m){r._m=false;return}const b=e.target.closest('[data-a]');if(!b)return pick(c.id);e.stopPropagation();
         if(b.dataset.a==='res')resolve(c);else if(b.dataset.a==='rd')setRead(c,c.unread).then(list);else if(b.dataset.a==='ig')ignore(c);else Review.open(c.page_id,{cid:c.id})}})}
   function swipe(r,c){let x0=null,dx=0;const inn=r.querySelector('.hr-in');
@@ -111,14 +112,14 @@ async function mount(el){
       const ov=App.overlay(w,()=>{sel=null;list()});w.querySelector('#hb').onclick=()=>ov.close();detail(w.querySelector('.hubbody'),c)}
     else detail(q('.hdet'),c)}
   /* ----- inputs ----- */
-  q('.hq').oninput=e=>{Q=e.target.value.trim().toLowerCase();list()};
+  q('.hq').oninput=e=>{Q=e.target.value.trim().toLowerCase();clearTimeout(qt);qt=setTimeout(list,120)};
   q('#hrev').onchange=e=>{REV=e.target.value;PG='';list()};q('#hpg').onchange=e=>{PG=e.target.value;list()};q('#hgrp').onclick=()=>{GRP=!GRP;list()};
   const key=e=>{if(!hub.isConnected)return destroy();if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||document.querySelector('.vw,.mdl'))return;
     const k=e.key.toLowerCase();if(k!=='j'&&k!=='k')return;const L=[...q('.hlist').querySelectorAll('.hrow')],i=L.findIndex(r=>r.dataset.c===sel),n=L[Math.max(0,Math.min(L.length-1,i+(k==='j'?1:-1)))];if(n){pick(n.dataset.c);q(`.hrow[data-c="${n.dataset.c}"]`)?.scrollIntoView({block:'nearest',behavior:'smooth'})}};
   document.addEventListener('keydown',key);
   /* ----- live: refresh only the thread that changed ----- */
   async function flush(){if(!hub.isConnected)return destroy();const ids=[...dirty];dirty.clear();if(!ids.length)return;
-    const{data,error}=await sb.rpc('inbox_threads',{p_ids:ids,p_limit:ids.length});if(error)return;
+    const{data,error}=await sb.rpc('inbox_threads',{p_ids:ids,p_limit:ids.length});if(error){ids.forEach(i=>dirty.add(i));clearTimeout(timer);timer=setTimeout(flush,3000);return}
     const got=new Map((data||[]).map(r=>[r.id,map(r)]));let open=null;
     ids.forEach(id=>{const n=got.get(id),i=rows.findIndex(x=>x.id===id);
       if(!n){if(i>=0){if(rows[i].unread)setTotal(unreadAll-1);rows.splice(i,1)}return}
@@ -126,9 +127,8 @@ async function mount(el){
       const o=rows[i];if(o.unread!==n.unread)setTotal(unreadAll+(n.unread?1:-1));
       n.flash=n.lastAt!==o.lastAt;if(o.body)n.body_text=o.body_text;delete n.total;Object.assign(o,n);
       if(id===sel)open=o});
-    sortRows();
-    if(open&&open.msgs){await Thread.load(open).catch(()=>{});(open.rf||[]).forEach(f=>f());if(open.unread)setRead(open,true)}
-    list()}
+    sortRows();list();
+    if(open&&open.msgs){await Thread.load(open).catch(()=>{});(open.rf||[]).forEach(f=>f());if(open.unread)setRead(open,true)}}
   const queue=id=>{if(!id)return;dirty.add(id);clearTimeout(timer);timer=setTimeout(flush,500)};
   function destroy(){clearTimeout(timer);ch&&sb.removeChannel(ch);ch=null;document.removeEventListener('keydown',key);removeEventListener('resize',fitH);window.visualViewport?.removeEventListener('resize',fitH);if(cur&&cur.id===token)cur=null}
   cur={id:token,destroy};

@@ -88,3 +88,15 @@ i.s-work{background:#e8913a}i.s-review{background:#8b7cff}i.s-final{background:#
 @keyframes bubblePop{from{opacity:0;transform:translateY(16px) scale(.6)}}
 @keyframes bubbleRing{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c,var(--acc)) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
 .bub .bb>.thr .msgs{padding-bottom:.6rem}
+
+/* ---- speed: no live blur anywhere (it re-blurs everything behind a panel on every frame), and a page background that is painted once ---- */
+*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.glass{background:color-mix(in srgb,var(--bg) 88%,transparent)}
+.mdl,.lbx,.team-detail{background:rgba(5,8,20,.68)}
+body:not(.landing):not(.zen){background-image:none}
+body:not(.landing):not(.zen)::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
+  background-image:radial-gradient(60rem 40rem at 8% -10%,color-mix(in srgb,var(--acc2) 38%,transparent),transparent 60%),radial-gradient(50rem 36rem at 105% 10%,color-mix(in srgb,var(--acc) 28%,transparent),transparent 60%)}
+button,.btn,.ib,.ib2,[role=button],select,input{touch-action:manipulation}
+/* long lists only lay out what is on screen */
+.ovr,.hrow,.scard{content-visibility:auto;contain-intrinsic-size:auto 76px}
+@media (prefers-reduced-motion:no-preference){.btn{transition:transform .12s,background .15s}}

@@ -23,7 +23,13 @@ async function listAll(bucket,prefix){const out=[];
     if(!data.length)break;
     for(const o of data){const path=(p?p+'/':'')+o.name;if(o.id)out.push(path);else await walk(path)}if(data.length<100)break}};
   await walk(prefix);return out}
-async function removeFiles(bucket,paths){let n=0;for(let i=0;i<paths.length;i+=100){const part=paths.slice(i,i+100),{error}=await sb.storage.from(bucket).remove(part);if(error)throw error;n+=part.length}return n}
+async function removeFiles(bucket,paths){let n=0;for(let i=0;i<paths.length;i+=100){const part=paths.slice(i,i+100),{data,error}=await sb.storage.from(bucket).remove(part);if(error)throw error;n+=(data||[]).length}return n}
+/* empties a bucket and checks that nothing is left (a denied delete returns no error, only fewer removed files) */
+async function emptyBucket(bucket){let n=0;
+  for(let pass=0;pass<3;pass++){const L=await listAll(bucket,'');if(!L.length)return{n,left:0};const k=await removeFiles(bucket,L);n+=k;if(!k)break}
+  return{n,left:(await listAll(bucket,'')).length}}
+/* pictures cached on this device (not in Supabase) */
+async function dropLocalCopies(){try{await Promise.all(['pages-v1','att-v1'].map(k=>caches.delete(k)))}catch{}try{sessionStorage.removeItem('rs.resume')}catch{}}
 async function deletePage(id,number){
   const r=await guard({title:`Delete page ${number}?`,action:'Delete page',body:'<p>This removes the page, its image, every researcher\'s notes and marks on it, and all threads and replies. It cannot be undone.</p>'},code=>rpc('delete_page',{p_page:id,p_code:code}));
   if(!r)return false;
@@ -33,16 +39,24 @@ async function deletePage(id,number){
   ])try{await work()}catch(e){errors.push(e.message||String(e))}
   toast(errors.length?`Page ${number} deleted, but stored files could not all be removed: ${errors.join('; ')}`:`Page ${number} deleted${errors.length?'':' and its files removed'}`,!!errors.length);return true}
 async function deleteUser(u){
-  const r=await guard({title:`Delete ${u.full_name||u.email}?`,action:'Delete account',body:`<p>This removes the sign-in of <b>${esc(u.email)}</b> and everything they wrote: notes, marks, replies and assignments. It cannot be undone.</p><p class="muted small">To only stop them signing in, use Pause instead. That keeps their work.</p>`},code=>rpc('delete_user',{p_user:u.id,p_code:code}));
-  if(!r)return false;toast('Account deleted');return true}
+  let files=[];
+  const r=await guard({title:`Delete ${u.full_name||u.email}?`,action:'Delete account',body:`<p>This removes the sign-in of <b>${esc(u.email)}</b> and everything they wrote: notes, marks, replies, attached files and assignments. It cannot be undone.</p><p class="muted small">To only stop them signing in, use Pause instead. That keeps their work.</p>`},async code=>{
+    /* their attached files are found before the database rows that point at them disappear */
+    const found=[];for(let f=0;;f+=1000){const{data,error}=await sb.from('attachments').select('storage_path').eq('owner_id',u.id).order('id').range(f,f+999);if(error)break;found.push(...(data||[]).map(x=>x.storage_path).filter(Boolean));if(!data||data.length<1000)break}
+    files=found;return rpc('delete_user',{p_user:u.id,p_code:code})});
+  if(!r)return false;
+  let note='';if(files.length)try{await removeFiles('attachments',files)}catch(e){note=` Some of their attached files could not be removed: ${e.message||e}`}
+  toast('Account deleted.'+note,!!note);return true}
 async function wipeAll(){
-  const r=await guard({title:'Erase all data and start new?',action:'Erase everything',phrase:'ERASE',body:'<p>This permanently deletes <b>every project, page image, note, thread, reply, assignment, due date, notification and log</b>. People (accounts), the admin code and settings are kept. There is no way back, so download a backup first.</p>'},code=>rpc('wipe_all_data',{p_code:code}));
+  const r=await guard({title:'Erase all data and start new?',action:'Erase everything',phrase:'ERASE',body:'<p>This permanently deletes <b>every project, page image, attached file, note, thread, reply, assignment, due date, notification, feedback message and log</b>, in the database and in file storage. People (accounts), the admin code and settings are kept. There is no way back, so download a backup first.</p>'},code=>rpc('wipe_all_data',{p_code:code}));
   if(!r)return false;
   const m=App.modal('<div class="list"><h2>Removing files…</h2><p class="muted small" id="wp">Clearing stored page images and attachments.</p></div>');m.dataset.lock=1;
-  let n=0;const errors=[];for(const b of['pages','attachments'])try{n+=await removeFiles(b,await listAll(b,''))}catch(e){errors.push(`${b}: ${e.message||String(e)}`)}
+  let n=0,left=0;const errors=[];for(const b of['pages','attachments'])try{const k=await emptyBucket(b);n+=k.n;left+=k.left}catch(e){errors.push(`${b}: ${e.message||String(e)}`)}
+  await dropLocalCopies();
   m.close();const warnings=[];
   if(r.skipped&&r.skipped.length)warnings.push(`database tables skipped: ${r.skipped.join('; ')}`);
   if(errors.length)warnings.push(`storage cleanup failed (${errors.join('; ')}); remove remaining files from Supabase Storage`);
+  if(left)warnings.push(`${left} file${left===1?'':'s'} could not be deleted (storage delete permission is missing for admins); empty the "pages" and "attachments" buckets in Supabase Storage`);
   toast(warnings.length?`Reset finished with warnings: ${warnings.join(' | ')}. ${n} storage file${n===1?'':'s'} removed.`
     :`Everything erased. ${n} file${n===1?'':'s'} removed.`,!!warnings.length);return true}
 App.danger={guard,deletePage,deleteUser,wipeAll,why};

@@ -2,7 +2,8 @@
 App.stage=({V,stg,wd,pc,key,onZoom})=>{
   let tq=0,zs=0,an=0;
   const rect=()=>stg.getBoundingClientRect(),clamp=s=>Math.min(6,Math.max(.1,s)),low=()=>App.compact()?150:130;
-  const setT=()=>{if(V.zl&&V.s!==zs){zs=V.s;try{localStorage.setItem(key,V.s)}catch{}}
+  let zt=0;
+  const setT=()=>{if(V.zl&&V.s!==zs){zs=V.s;clearTimeout(zt);zt=setTimeout(()=>{try{localStorage.setItem(key,zs)}catch{}},300)}
     if(!tq)tq=requestAnimationFrame(()=>{tq=0;wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;pc.textContent=Math.round(V.s*100)+'%'});onZoom&&onZoom()};
   const glide=()=>{wd.classList.add('anim');setT();clearTimeout(an);an=setTimeout(()=>wd.classList.remove('anim'),430)};
   const zoomAt=(f,cx,cy)=>{const n=clamp(V.s*f),k=n/V.s;V.tx=cx-(cx-V.tx)*k;V.ty=cy-(cy-V.ty)*k;V.s=n;setT()};
