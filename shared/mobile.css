@@ -128,6 +128,10 @@ html.kb-open .hubd .list>.fl{display:none}
   .bi{min-width:44px;min-height:44px}
   .tabs{scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
   .tabs::-webkit-scrollbar{display:none}.tabs button{scroll-snap-align:center}
+  /* voice note player/recorder: the play button and the seek bar are finger-sized, and the speed pill is easier to tap */
+  .vn-play{width:44px;height:44px}
+  .vn-wave,.vn-live{height:38px}
+  .vn-spd{min-height:1.9rem;padding:.25rem .6rem}
 }
 /* no "stuck" hover after a tap; a quick press effect instead */
 @media (hover:none){
