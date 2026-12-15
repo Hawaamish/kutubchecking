@@ -54,6 +54,7 @@ App.fn=async body=>{body={app_url:/^https?:/.test(location.protocol)?location.or
   if(data?.error)throw new Error(data.error);return data};
 
 async function signOut(){try{await App.beforeReload()}catch{}
+  try{await Promise.race([App.push?.off(),new Promise(r=>setTimeout(r,2000))])}catch{}
   try{await Promise.race([sb.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,2500))])}catch{}
   try{Object.keys(localStorage).filter(k=>/^sb-.*-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch{}
   location.replace(location.pathname)}

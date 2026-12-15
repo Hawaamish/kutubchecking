@@ -77,7 +77,7 @@ async function readFor(cid){if(!N.uid||!cid)return;const now=new Date().toISOStr
   if(error){App.toast('Could not mark this tag as read: '+error.message,1);return}
   if(data&&data.length){N.unread=Math.max(0,N.unread-data.length);N.items.forEach(i=>{if(data.some(d=>d.id===i.id))i.read_at=now});badge();draw()}}
 function go(n){if(!n)return;markRead(n);toggle(false);const p=n.payload||{};
-  if(App.me&&App.me.role!=='researcher'&&p.page_id&&typeof Review!=='undefined')Review.open(p.page_id,{cid:p.callout_id})}
+  if(App.me&&App.push)App.push.open(n)}
 /* ---------- pop-up on arrival ---------- */
 function pop(n){if(!stack){stack=document.createElement('div');stack.className='ntf-stack';document.body.append(stack)}
   while(stack.children.length>=4)stack.firstElementChild.remove();
