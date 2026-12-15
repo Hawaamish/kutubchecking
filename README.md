@@ -26,10 +26,30 @@ DEPLOY (first time)
   6. In Supabase > Authentication > Providers > Email: turn OFF "Allow new users to sign up".
 
 UPDATE LATER
-  Replace the changed files in the repository and commit. Cloudflare redeploys by itself.
+  Replace the changed files in the repository and commit. Cloudflare redeploys by itself (usually in under a
+  minute). Pages are never cached by the browser (see `_headers`), so anyone who opens or refreshes the app
+  after that gets the new files automatically; nothing needs reinstalling.
+  People who already have the app open (including the installed Home Screen app) keep running the old code
+  until they refresh. To let them know: Admin > Settings > "Push update", add a short note, and press
+  "Push update". Everyone online is shown a "Refresh" banner; pressing it saves their place and unsaved work
+  first, then reloads to the new version.
+  This only updates the app's code (what it looks like and does once open). It does NOT change the app's
+  icon on a home screen where it is already installed: iPhone/iPad never update an added icon by themselves
+  (delete it and add it again to see a new one); Android and desktop only pick up small icon tweaks, and
+  rarely a redesigned one. To change the logo, replace `icons/192.png` and `icons/512.png` with new file
+  names (not the same name, or devices may keep the cached old image) and update the references in
+  `manifest.webmanifest` and `index.html`.
 
 LOGIN
   One sign-in page for everyone. Admin invites people from  People > Invite person.
+
+REINSTALL AFTER REMOVING THE APP
+  Open the app address in a browser and press Install app. The browser asks for confirmation
+  when it supports an install prompt; otherwise use its menu. On iPhone or iPad, use Safari's
+  Share > Add to Home Screen. Sign in with the same account and enable phone alerts again if needed.
+  Work successfully saved to the server remains available; unsaved changes, unsent drafts,
+  cached files and device-only settings (including custom notification sounds) may be lost.
+  Reinstalling the app is not a database backup.
 
 EMAIL (only used to send new passwords)
   The admin chooses the sender address inside the app: Settings > Email for passwords > Sender email > Save.

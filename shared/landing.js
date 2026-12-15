@@ -25,7 +25,8 @@ const html=title=>`<main class="ld" id="ld"><div class="ld-bg" aria-hidden="true
     <label class="ld-f"><span>Email<i lang="ar">البريد</i></span><input id="em" type="email" placeholder="name@example.com" required autocomplete="email"></label>
     <label class="ld-f" id="pwl"><span>Password<i lang="ar">كلمة المرور</i></span><input id="pw" type="password" placeholder="••••••••" required autocomplete="current-password"></label>
     <button class="seal" id="go"><span class="sl-in"><b class="sl-t">Sign in</b><i class="sl-a" lang="ar">ادخل</i></span></button>
-    <button type="button" class="lnk" id="fp">Need a password? Request one</button></div>
+    <button type="button" class="lnk" id="fp">Need a password? Request one</button>
+    <button type="button" class="lnk" id="install-app" hidden>Install app</button></div>
     <svg class="ld-qs" viewBox="0 0 500 110" aria-hidden="true">
       <path class="ld-ink" id="ldink" d="M40 74C80 44 110 98 150 74S210 46 240 72S300 100 330 74C350 58 372 62 384 76C394 88 380 98 368 88"/>
       <g class="ld-quill" id="ldq"><path class="vn" d="M5 -9C8 -36 28 -68 56 -88C50 -58 32 -28 5 -9Z"/><path class="br" d="M14 -26L24 -24M20 -38L32 -38M28 -50L40 -52M36 -62L47 -66"/><path class="sh" d="M0 0L54 -86"/><path class="nb" d="M0 0L2 -8L6 -6Z"/></g>

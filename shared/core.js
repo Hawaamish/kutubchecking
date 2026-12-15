@@ -61,6 +61,7 @@ async function signOut(){try{await App.beforeReload()}catch{}
 function authView(){
   document.body.classList.add('landing');document.body.classList.remove('zen','night');
   app().innerHTML=Landing.html(App.cfg.title);Landing.mount($('#ld'));
+  Install.mount();
   const T=$('#go .sl-t'),A=$('#go .sl-a');let req=false;
   $('#fp').onclick=()=>{req=!req;$('#pwl').hidden=req;$('#pw').required=!req;T.textContent=req?'Send request':'Sign in';A.textContent=req?'أرسل':'ادخل';
     $('#fp').textContent=req?'Back to sign in':'Need a password? Request one';
@@ -89,8 +90,8 @@ function shell(me){
   document.body.classList.remove('landing');
   app().innerHTML=`<header class="bar glass"><b class="brand">${esc(App.cfg.title)}</b><span class="sp"></span>
   <span class="who"><i class="dot" style="background:${esc(me.color||'#888')}"></i> <span class="wn">${esc(me.full_name||me.email)}</span> <span class="chip">${esc(me.role)}</span></span>
-  <span id="bell"></span><button class="btn" id="so">Sign out</button></header><main class="wrap wide" id="view"></main>`;
-  $('#so').onclick=signOut;App.notify.mount($('#bell'));
+  <span id="bell"></span><button class="btn" id="install-app" hidden>Install app</button><button class="btn" id="so">Sign out</button></header><main class="wrap wide" id="view"></main>`;
+  Install.mount();$('#so').onclick=signOut;App.notify.mount($('#bell'));
 }
 async function watchVersion(me){
   if(verUid===me.id&&verChan)return;verUid=me.id;
