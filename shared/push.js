@@ -2,7 +2,7 @@
 (()=>{
 const VAPID='BG_Ij4OcOB8rSLM8BAyccT_eilw94NlQrvAt824nn05m87ILZK3h_uwDb-NgyheUpDvG5jZXyMyg3AbuwrFJLeU';
 const{sb,toast}=App,ok='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
-const ios=/iphone|ipad|ipod/i.test(navigator.userAgent),alone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const alone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 let uid=null,want=new URLSearchParams(location.search).get('n');
 if(want)history.replaceState(history.state,'',location.pathname);
 ok&&navigator.serviceWorker.register('/sw.js').catch(()=>{});
@@ -16,12 +16,20 @@ async function sync(say=()=>{}){
   const s=await wait(r.pushManager.getSubscription().then(x=>x||r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(VAPID)})),25,'Stuck at step 3: this browser cannot reach the push service. Use Chrome (not Brave or an in-app browser) and check your internet.'),j=s.toJSON();
   say('Step 4 of 4: saving this phone…');
   const{error}=await wait(sb.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}),15,'Stuck at step 4: the database did not answer.');if(error)throw new Error('Step 4: '+error.message)}
-async function off(){if(!ok)return;const s=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-  if(s){await sb.rpc('delete_push',{p_endpoint:s.endpoint});await s.unsubscribe()}uid=null}
+async function unsubscribe(){if(!ok)return;const s=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if(s){await sb.rpc('delete_push',{p_endpoint:s.endpoint});await s.unsubscribe()}}
+async function off(){await unsubscribe();uid=null}
+/* Phone alerts are only for the installed app: a browser tab's notifications are attributed to the
+   raw web address and come with a "turn off"/site-settings link, which people read as spam.
+   In a browser tab we drop any existing subscription instead, and offer the install, once per device. */
+function offerInstall(){if(!App.me)return;const k='rs.installSeen.'+App.me.id;
+  try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch{}
+  window.Install?.offer()}
 function gate(){
   if(!App.me)return;if(document.querySelector('.mdl'))return setTimeout(gate,1500);
+  if(!alone){unsubscribe().catch(()=>{});return offerInstall()}
   if(ok&&Notification.permission==='granted')return sync().catch(e=>toast('Phone alerts: '+e.message,1));
-  const help=ios&&!alone?'On iPhone: tap Share, then Add to Home Screen, open the new icon and sign in.':!ok?'This browser cannot receive phone alerts. Use Chrome on Android, or the Home Screen app on iPhone.':Notification.permission==='denied'?'Notifications are blocked. Allow them in your browser or phone settings, then reload.':'';
+  const help=!ok?'This browser cannot receive phone alerts. Use Chrome on Android, or the Home Screen app on iPhone.':Notification.permission==='denied'?'Notifications are blocked. Allow them in your browser or phone settings, then reload.':'';
   const m=App.modal(`<div class="list"><h2>Enable phone alerts</h2><p class="muted">You will be alerted even when this page is closed.</p><p class="small" data-h></p><button class="btn primary" data-on>Enable phone alerts</button><button class="btn" data-skip hidden>Continue for now</button></div>`);
   const q=s=>m.querySelector(s),fail=t=>{q('[data-h]').textContent=t;q('[data-skip]').hidden=false};
   m.dataset.lock=1;q('[data-skip]').onclick=()=>m.close();
