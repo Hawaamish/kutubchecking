@@ -90,7 +90,7 @@ function people(el){
   el.innerHTML=`<div class="row"><h2 class="sp">People · ${Lp.length}</h2><button class="btn primary" id="iv">+ Invite person</button></div>
   <div class="list" style="margin-top:.8rem">${Lp.map(u=>`<div class="glass card row"><i class="dot" style="background:${esc(u.color||'#888')}"></i>
     <div class="sp"><b>${esc(u.full_name||u.email)}</b><div class="muted small">${esc(u.email)}${u.role!=='researcher'?` · tag with <b>@${esc(Mention.handleOf(u))}</b>`:''}</div></div>
-    <span class="chip">${esc(u.role)}</span>${u.also_researcher?'<span class="chip" title="Can also add their own notes while reviewing">also researcher</span>':''}<span class="chip">${u.active?'active':'paused'}</span>
+    <span class="chip">${esc(u.role)}</span><span class="chip">${u.active?'active':'paused'}</span>
     <button class="btn" data-ed="${u.id}">Edit</button><button class="btn" data-pw="${u.id}">New password</button>
     ${u.id===App.me.id?'':`<button class="btn ${u.active?'bad':''}" data-id="${u.id}" data-a="${u.active?0:1}">${u.active?'Pause':'Restore'}</button><button class="btn bad" data-rm="${u.id}" title="Delete this account (needs your admin code)">${icon('trash',14)} Delete</button>`}</div>`).join('')}</div>`;
   $('#iv',el).onclick=invite;
@@ -101,11 +101,9 @@ function people(el){
 }
 function editPerson(u){
   const m=App.modal(`<div class="list"><h2>Edit person</h2><input id="en" value="${esc(u.full_name||'')}" placeholder="Full name"><select id="er">${['researcher','reviewer','admin'].map(r=>`<option value="${r}" ${r===u.role?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select>
-  <label class="check" id="arw" ${u.role==='reviewer'?'':'hidden'}><input type="checkbox" id="ar" ${u.also_researcher?'checked':''}><span><b>Also a researcher</b><small class="muted">Can switch a page into Researcher mode to add their own notes, shown only to them</small></span></label>
   <div><div class="small muted" style="margin-bottom:.35rem">Colour on pages and notes</div><div class="sws">${swatches(u.color,u.id)}</div></div><div class="row"><button class="btn primary" id="ok">Save</button><button class="btn" id="cx">Cancel</button></div></div>`);
   let col=u.color;m.querySelectorAll('.sw').forEach(s=>s.onclick=()=>{col=s.dataset.c;m.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===s))});m.querySelector('#cx').onclick=()=>m.close();
-  m.querySelector('#er').onchange=e=>m.querySelector('#arw').hidden=e.target.value!=='reviewer';
-  m.querySelector('#ok').onclick=async()=>{const{error}=await sb.from('profiles').update({full_name:m.querySelector('#en').value.trim(),role:m.querySelector('#er').value,color:col,also_researcher:m.querySelector('#ar').checked}).eq('id',u.id);
+  m.querySelector('#ok').onclick=async()=>{const{error}=await sb.from('profiles').update({full_name:m.querySelector('#en').value.trim(),role:m.querySelector('#er').value,color:col}).eq('id',u.id);
     if(error)return fail(error.message.includes('profiles_color')?new Error('That colour is already taken'):error);m.close();toast('Saved');await load();people($('#pane'))};
 }
 function invite(){
