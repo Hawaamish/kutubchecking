@@ -36,7 +36,7 @@ const keysHtml=()=>`<div class="ksh"><b>Buttons and shortcuts</b><button class="
   <button class="btn primary" data-kx>Got it</button>`;
 async function openPage(row,back,nav,swap,backLabel){
   const pg=row.pages,me=App.me,col=App.esc(me.color||'#6D28D9');
-  const V={s:1,tx:0,ty:0,tool:'pen',snap:true,auto:false,ink:[],marks:[],co:[],W:1400,H:1900,locked:row.status==='submitted'||!!row.locked||!!row.history,loc:{}};
+  const V={s:1,tx:0,ty:0,tool:'pen',snap:true,auto:false,ink:[],marks:[],co:[],W:1400,H:1900,locked:row.status==='submitted'||!!row.locked||!!row.history,loc:{},rv:new Set()};
   const el=document.createElement('div');el.className='vw';
   el.innerHTML=`<div class="stg" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><defs><clipPath id="pgc"><rect id="cpr"/></clipPath></defs><g id="ik"></g><g id="mk"></g><g id="br"></g><g id="lv"></g></svg><div id="rl"></div><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">${App.esc(backLabel||'‹ Pages')}</button>
@@ -74,7 +74,13 @@ async function openPage(row,back,nav,swap,backLabel){
   const onLeave=e=>{if(busy||Object.keys(fns).length){flush();e.preventDefault();e.returnValue=''}};
   document.addEventListener('visibilitychange',onHide);addEventListener('beforeunload',onLeave);
   const saveInk=()=>ok(sb.from('ink_layers').upsert({page_id:pg.id,author_id:me.id,data:V.ink}));
-  const saveCo=async c=>{await c.p;return ok(sb.from('callouts').update({body:c.body,body_text:c.body_text}).eq('id',c.id))};
+  const saveCo=async c=>{if(inReview(c))return;await c.p;
+    try{return await ok(sb.from('callouts').update({body:c.body,body_text:c.body_text}).eq('id',c.id))}
+    catch(e){if(!/in review|is locked/i.test(e.message||''))throw e;
+      lockReview(c);/* show the saved version again, so what is on screen is what reviewers see */
+      const r=await sb.from('callouts').select('body,body_text').eq('id',c.id).maybeSingle();
+      if(r.data){c.body={text:'',files:[],...r.data.body};c.body_text=r.data.body_text;const e2=cds.get(c.id);if(e2){e2.querySelector('textarea').value=c.body.text||'';meta(c,e2);fileList(e2.querySelector('.fl'),c)}if(c.bt)c.bt.value=c.body.text||''}
+      reviewNotice(c);layoutSoon()}};
 
   /* ----- geometry ----- */
   const bb=m=>Geo.bb(m,V.W);
@@ -132,11 +138,27 @@ async function openPage(row,back,nav,swap,backLabel){
     lp.setAttribute('d',ld)})}
   const H={u:[],r:[]},hUpd=()=>{$('#un').disabled=V.locked||!H.u.length;$('#re').disabled=V.locked||!H.r.length},hPush=e=>{H.u.push(e);H.r.length=0;hUpd()};
   const undo=()=>{if(V.locked)return;const e=H.u.pop();if(e){e.undo();H.r.push(e);hUpd()}},redo=()=>{if(V.locked)return;const e=H.r.pop();if(e){e.redo();H.u.push(e);hUpd()}};
-  async function setDel(t,o,f){o.del=f;render();o.q=(o.q||o.p||Promise.resolve()).catch(()=>{}).then(()=>ok(sb.from(t).update({deleted_at:f?new Date().toISOString():null}).eq('id',o.id)));
-    try{await track(o.q)}catch{o.del=!f;render()}}
+  /* a note whose thread already has replies is in review: it stays exactly where it is and cannot be deleted or edited */
+  const REVIEW='This note is in review: a reviewer has already replied, so it stays where it is and can no longer be deleted or edited.';
+  const inReview=c=>!!c&&V.rv.has(c.id),markInReview=m=>V.co.some(c=>c.mark_id===m.id&&!c.del&&V.rv.has(c.id));
+  let rvAt=0;
+  function reviewNotice(c){const e=c&&cds.get(c.id);if(e){e.classList.remove('rvshake');void e.offsetWidth;e.classList.add('rvshake');e.querySelector('.rvw')&&(e.querySelector('.rvw').hidden=false)}
+    if(Date.now()-rvAt>1500){rvAt=Date.now();toast(REVIEW,1)}}
+  /* makes the note read-only everywhere it is shown (card and enlarged view) */
+  function applyReview(c,e=cds.get(c.id)){
+    if(e){const t=e.querySelector('textarea');t&&(t.readOnly=true);e.querySelectorAll('.at,.vn').forEach(b=>b.hidden=true);const w=e.querySelector('.rvw');w&&(w.hidden=false)}
+    if(c.bt){c.bt.readOnly=true;const bx=c.bt.closest('.chat')?.parentElement;bx&&bx.querySelectorAll('.at2,.vn2').forEach(b=>b.style.display='none')}}
+  function lockReview(c){const first=!V.rv.has(c.id);V.rv.add(c.id);delete fns['c'+c.id];clearTimeout(tm['c'+c.id]);applyReview(c);return first}
+  async function setDel(t,o,f){
+    if(f&&t==='callouts'&&inReview(o)){reviewNotice(o);return}
+    if(f&&t==='marks'&&markInReview(o)){reviewNotice(V.co.find(c=>c.mark_id===o.id&&V.rv.has(c.id)));return}
+    o.del=f;render();
+    o.q=(o.q||o.p||Promise.resolve()).catch(()=>{}).then(()=>ok(sb.from(t).update({deleted_at:f?new Date().toISOString():null}).eq('id',o.id)).catch(e=>{
+      if(f&&/in review|is locked/i.test(e.message||'')){const c=t==='callouts'?o:V.co.find(x=>x.mark_id===o.id&&!x.del);c&&lockReview(c);e.message=REVIEW;e.inReview=c||o}throw e}));
+    try{await track(o.q)}catch(e){o.del=!f;render();e&&e.inReview&&reviewNotice(e.inReview)}}
   function erase(w,b){const r=14/V.s;let ch=false;const gone=V.ink.filter(s=>s.some(p=>D(px(p),w)<r));
     if(gone.length){V.ink=V.ink.filter(s=>!gone.includes(s));b.ink.push(...gone);later('ink',saveInk);ch=true}
-    V.marks.filter(m=>!m.del&&outl(m).some(q=>D(q,w)<r)).forEach(m=>{b.marks.push(m);V.co.filter(c=>c.mark_id===m.id&&!c.del).forEach(c=>{b.co.push(c);setDel('callouts',c,true)});setDel('marks',m,true);ch=true});
+    V.marks.filter(m=>!m.del&&outl(m).some(q=>D(q,w)<r)).forEach(m=>{if(markInReview(m)){reviewNotice(V.co.find(c=>c.mark_id===m.id&&V.rv.has(c.id)));return}b.marks.push(m);V.co.filter(c=>c.mark_id===m.id&&!c.del).forEach(c=>{b.co.push(c);setDel('callouts',c,true)});setDel('marks',m,true);ch=true});
     if(ch)render()}
   const eraseEntry=b=>({undo:()=>{V.ink.push(...b.ink);later('ink',saveInk);b.marks.forEach(m=>setDel('marks',m,false));b.co.forEach(c=>setDel('callouts',c,false));draw()},
     redo:()=>{V.ink=V.ink.filter(s=>!b.ink.includes(s));later('ink',saveInk);b.marks.forEach(m=>setDel('marks',m,true));b.co.forEach(c=>setDel('callouts',c,true));draw()}});
@@ -147,7 +169,7 @@ async function openPage(row,back,nav,swap,backLabel){
   /* what stays visible when a note is collapsed: first line, a few tiny pictures, the resolved tick */
   function meta(c,e){const l=(c.body.text||'').trim().split('\n')[0];e.querySelector('.mpv').textContent=l||'Empty note';Thread.strip(e.querySelector('.mst'),c.body.files,V.loc);
     e.querySelector('.rtk').hidden=c.status!=='resolved';e.classList.toggle('done',c.status==='resolved')}
-  async function attach(c,e,f){if(V.locked||!f)return;let blob=f,mime=f.type,ext='pdf';
+  async function attach(c,e,f){if(V.locked||!f)return;if(inReview(c))return reviewNotice(c);let blob=f,mime=f.type,ext='pdf';
     if(f.type.startsWith('image/')){const b=await createImageBitmap(f),k=Math.min(1,1400/Math.max(b.width,b.height)),cv=document.createElement('canvas');cv.width=Math.round(b.width*k);cv.height=Math.round(b.height*k);
       cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();blob=await new Promise(r=>cv.toBlob(r,'image/webp',.78));mime='image/webp';ext='webp'}
     else if(f.type.startsWith('audio/')){mime=f.type.split(';')[0];ext=Voice.ext(mime);if(blob.size>Voice.MAX_BYTES)return toast('That voice note is too large',1)}
@@ -159,29 +181,29 @@ async function openPage(row,back,nav,swap,backLabel){
       if(ins.error){await sb.storage.from('attachments').remove([p]).catch(()=>{});throw ins.error}
       V.loc[p]=URL.createObjectURL(blob);c.body.files.push({p,n,m:mime,...(f.dur?{d:f.dur}:{})});files(e,c);later('c'+c.id,()=>saveCo(c),200);layout()}catch(er){toast(er.message,1)}}
   /* voice note: tap the mic, speak, tap send. The bar shows inside `host` (the note card or the enlarged note's footer) */
-  async function voice(c,e,host){if(V.locked||host.classList.contains('vn-on'))return;const r=await Voice.record(host,{onChange:layout});if(r)await attach(c,e,r)}
+  async function voice(c,e,host){if(V.locked||host.classList.contains('vn-on'))return;if(inReview(c))return reviewNotice(c);const r=await Voice.record(host,{onChange:layout});if(r)await attach(c,e,r)}
   function cardEl(c){let e=cds.get(c.id);if(e)return e;
     e=document.createElement('div');e.className='card2'+(V.mini?' mini':'');e.style.setProperty('--c',col);
-    e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${App.icon('check',16)}</span><span class="sdg" title="Where this note sits around the page">${Geo.sideBtns()}</span><span class="sp"></span><button class="ib ex" title="Enlarge to focus">Enlarge</button><button class="ib at">Attach</button><button class="ib vn" title="Record a voice note" aria-label="Record a voice note">${Voice.icon('mic',15)}</button><button class="ib tg" title="Collapse">–</button><button class="ib dl" title="Delete note">×</button></div><div class="cbody"><div class="mrow"><span class="mst" hidden title="Attachments: tap to enlarge"></span><span class="mpv" dir="auto"></span></div><textarea dir="auto" rows="3" placeholder="Write your research… (paste images here)"></textarea><div class="fl"></div></div><input type="file" hidden accept="image/*,application/pdf">`;
+    e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${App.icon('check',16)}</span><span class="sdg" title="Where this note sits around the page">${Geo.sideBtns()}</span><span class="rvw" hidden title="A reviewer has replied: this note stays where it is" aria-label="In review">In review</span><span class="sp"></span><button class="ib ex" title="Enlarge to focus">Enlarge</button><button class="ib at">Attach</button><button class="ib vn" title="Record a voice note" aria-label="Record a voice note">${Voice.icon('mic',15)}</button><button class="ib tg" title="Collapse">–</button><button class="ib dl" title="Delete note">×</button></div><div class="cbody"><div class="mrow"><span class="mst" hidden title="Attachments: tap to enlarge"></span><span class="mpv" dir="auto"></span></div><textarea dir="auto" rows="3" placeholder="Write your research… (paste images here)"></textarea><div class="fl"></div></div><input type="file" hidden accept="image/*,application/pdf">`;
     const t=e.querySelector('textarea'),fi=e.querySelector('input'),fit=()=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
-    t.value=c.body.text||'';t.readOnly=V.locked;App.bidi(t);e.querySelectorAll('.at,.vn,.dl,.sdg').forEach(b=>b.hidden=V.locked);if(!Voice.ok)e.querySelector('.vn').hidden=true;
+    t.value=c.body.text||'';t.readOnly=V.locked||inReview(c);App.bidi(t);e.querySelectorAll('.at,.vn,.dl,.sdg').forEach(b=>b.hidden=V.locked);if(!Voice.ok)e.querySelector('.vn').hidden=true;
     e.querySelectorAll('.sd').forEach(b=>b.onclick=()=>setSide(c,b.dataset.sd));
-    t.oninput=()=>{c.body.text=c.body_text=t.value;if(c.bt)c.bt.value=t.value;meta(c,e);fit();layoutSoon();later('c'+c.id,()=>saveCo(c))};
+    t.oninput=()=>{if(inReview(c)){t.value=c.body.text||'';return reviewNotice(c)}c.body.text=c.body_text=t.value;if(c.bt)c.bt.value=t.value;meta(c,e);fit();layoutSoon();later('c'+c.id,()=>saveCo(c))};
     t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
     e.querySelector('.ex').onclick=()=>bubbleFor(c,e);e.querySelector('.mst').onclick=ev=>{ev.stopPropagation();bubbleFor(c,e)};e.querySelector('.at').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''};
     e.querySelector('.vn').onclick=ev=>{ev.stopPropagation();voice(c,e,e)};
     e.querySelector('.tg').onclick=()=>{e.classList.toggle('mini');layout()};
-    e.querySelector('.dl').onclick=async()=>{if(V.locked)return;await setDel('callouts',c,true);if(c.del)hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)})};
+    e.querySelector('.dl').onclick=async()=>{if(V.locked)return;if(inReview(c))return reviewNotice(c);await setDel('callouts',c,true);if(c.del)hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)})};
     e.onpointerdown=ev=>{ev.stopPropagation();select(c.id)};e.onwheel=ev=>ev.stopPropagation();e.onclick=ev=>{if(App.compact()&&!ev.target.closest('button,input,.mst'))bubbleFor(c,e)};
-    cds.set(c.id,e);$('#cd').append(e);files(e,c);requestAnimationFrame(fit);return e}
+    cds.set(c.id,e);$('#cd').append(e);inReview(c)&&applyReview(c,e);files(e,c);requestAnimationFrame(fit);return e}
   function bubbleFor(c,e){select(c.id);const ed=!V.locked,r=e.getBoundingClientRect();
     Bubble.show({key:c.id,color:col,number:c.number,title:'Note '+c.number+(c.status==='resolved'?' · ✓ Resolved':''),sub:'Page '+pg.page_number,from:{x:r.left+r.width/2,y:r.top+20},onClose:()=>{c.onFiles=null;c.bt=null},
       build:box=>{box.innerHTML=`<div class="chat"><div class="cm note" style="--c:${col}"><div class="cmh"><b>${App.esc(me.full_name||me.email||'You')}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span></div><textarea dir="auto" placeholder="Write your research… take your time."></textarea><div class="fl"></div></div></div>${ed?'<div class="bf"><button class="btn at2">Attach</button>'+(Voice.ok?'<button class="btn vn2" title="Record a voice note">Voice note</button>':'')+'<button class="btn dl2">Delete note</button><span class="muted small">Paste images with Ctrl+V</span></div><input type="file" hidden accept="image/*,application/pdf">':''}`;
-        const t=box.querySelector('textarea'),ct=e.querySelector('textarea');t.value=c.body.text||'';t.readOnly=!ed;c.bt=t;App.bidi(t);
-        t.oninput=()=>{c.body.text=c.body_text=t.value;ct.value=t.value;ct.dir=t.dir;ct.style.height='auto';ct.style.height=ct.scrollHeight+'px';meta(c,e);layoutSoon();later('c'+c.id,()=>saveCo(c))};
+        const t=box.querySelector('textarea'),ct=e.querySelector('textarea');t.value=c.body.text||'';t.readOnly=!ed||inReview(c);c.bt=t;App.bidi(t);if(inReview(c))applyReview(c,e);
+        t.oninput=()=>{if(inReview(c)){t.value=c.body.text||'';return reviewNotice(c)}c.body.text=c.body_text=t.value;ct.value=t.value;ct.dir=t.dir;ct.style.height='auto';ct.style.height=ct.scrollHeight+'px';meta(c,e);layoutSoon();later('c'+c.id,()=>saveCo(c))};
         t.onpaste=ev=>{const f=[...ev.clipboardData.files].find(x=>x.type.startsWith('image/'));if(f){ev.preventDefault();attach(c,e,f)}};
         c.onFiles=()=>fileList(box.querySelector('.fl'),c);c.onFiles();
-        if(ed){box.querySelector('.dl2').onclick=async()=>{await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input'),vb=box.querySelector('.vn2');if(vb)vb.onclick=()=>voice(c,e,box.querySelector('.bf'));box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
+        if(ed){box.querySelector('.dl2').onclick=async()=>{if(inReview(c))return reviewNotice(c);await setDel('callouts',c,true);if(c.del){hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)});box.closest('.bub').querySelector('[data-x]').click()}};const fi=box.querySelector('input'),vb=box.querySelector('.vn2');if(vb)vb.onclick=()=>voice(c,e,box.querySelector('.bf'));box.querySelector('.at2').onclick=()=>fi.click();fi.onchange=()=>{attach(c,e,fi.files[0]);fi.value=''}}
         setTimeout(()=>t.focus({preventScroll:true}),60)}})}
   let lq=0;const layoutSoon=()=>{lq||(lq=requestAnimationFrame(()=>{lq=0;layout()}))};
   function layout(){
@@ -351,6 +373,8 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   V.W=Math.min(pi.naturalWidth||1400,1400);V.H=(pi.naturalHeight||1900)*V.W/(pi.naturalWidth||1400);
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;
   $('#sv').setAttribute('width',V.W+2*MG);['x','y','width','height'].forEach((k,i)=>$('#cpr').setAttribute(k,[MG,MT,V.W,V.H][i]));$('#sv').setAttribute('height',V.H+MT+MB);
+  V.rv=new Set();try{const r=await sb.rpc('callouts_in_review',{p_page:pg.id});if(!r.error)(r.data||[]).forEach(i=>V.rv.add(i))}catch{}
+  if(!el.isConnected)return;
   V.ink=ik.data?.data||[];V.marks=mk.data||[];V.co=(co.data||[]).map(c=>({...c,body:{text:'',files:[],...c.body}}));
   rl.style.width=V.W+'px';rl.style.height=V.H+'px';rl.style.top=MT+'px';render();lockUI(!!rq.data?.length);fit();layout();wake();
   let z=0;try{z=+localStorage.getItem('rs.zoom')}catch{}
@@ -362,7 +386,8 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   /* the next page is fetched only when it is opened: no downloads for pages that are never viewed */
   /* a thread resolved (or reopened) by a reviewer shows up here without reopening the page */
   rt=sb.channel('rco-'+pg.id+'-'+Date.now()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'callouts',filter:'page_id=eq.'+pg.id},p=>{const c=V.co.find(x=>x.id===p.new?.id);
-    if(c&&p.new.status&&c.status!==p.new.status){c.status=p.new.status;const e=cds.get(c.id);e&&meta(c,e);draw()}}).subscribe();
+    if(c&&p.new.status&&c.status!==p.new.status){c.status=p.new.status;const e=cds.get(c.id);e&&meta(c,e);draw()}})
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'page_id=eq.'+pg.id},p=>{const c=V.co.find(x=>x.id===p.new?.callout_id);if(c&&lockReview(c))toast('A reviewer replied to note '+c.number+'. It is now in review and can no longer be edited or deleted.')}).subscribe();
 }
 function initTheme(){document.body.classList.add('zen');let s=null;try{s=localStorage.getItem('zen')}catch{}document.body.classList.toggle('night',s?s==='n':matchMedia('(prefers-color-scheme:dark)').matches)}
 return{openPage,imgUrl,initTheme};
