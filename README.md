@@ -43,6 +43,14 @@ UPDATE LATER
 LOGIN
   One sign-in page for everyone. Admin invites people from  People > Invite person.
 
+DUAL ROLE: A REVIEWER WHO IS ALSO A RESEARCHER
+  Run supabase/update10.sql (already included in schema.sql) once. The admin is always both and needs nothing set.
+  To let a reviewer also add their own notes: People > Edit person (role Reviewer) > tick "Also a researcher".
+  That person then sees a "Researcher mode" button on a page's toolbar while reviewing it. It switches that one
+  page to look exactly like it does for a researcher (the pen, their own notes only, nothing from anyone else)
+  and a "Back to review" button returns to the normal review view. A reviewer without the tick keeps reviewing
+  only, as before.
+
 REINSTALL AFTER REMOVING THE APP
   Open the app address in a browser and press Install app. The browser asks for confirmation
   when it supports an install prompt; otherwise use its menu. On iPhone or iPad, use Safari's

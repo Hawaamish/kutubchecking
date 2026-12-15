@@ -37,11 +37,13 @@ const navCache=new Map();document.addEventListener('rs-page-deleted',()=>navCach
 async function navList(batchId){const c=navCache.get(batchId);if(c&&Date.now()-c.t<3e5)return c.list;
   const{data}=await sb.from('pages').select('id,page_number').eq('batch_id',batchId).order('page_number');const list=data||[];navCache.set(batchId,{t:Date.now(),list});return list}
 async function open(id,opts={}){
+  /* admin is always both; a reviewer needs the "also a researcher" flag set by the admin (Edit person) */
+  const canResearch=App.me.role==='admin'||App.me.also_researcher;
   const el=document.createElement('div');el.className='vw rv';
   el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><g id="ik"></g><g id="br"></g></svg><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
-  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
+  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${canResearch?`<i></i><div class="grp">${btn('rm','pen','Researcher mode')}</div>`:''}${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
   if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
   document.body.append(el);
   let swap=opts.swap,going=false;const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
@@ -172,6 +174,12 @@ async function open(id,opts={}){
   }
   g('#tg').onclick=e=>{const p=g('#rp');p.hidden=!p.hidden;e.currentTarget.classList.toggle('on',!p.hidden)};
   g('#oa').onclick=()=>{V.co.filter(vis).forEach(c=>toggle(c.id,true,1));V.sel=null;layout()};g('#ca').onclick=()=>{[...V.open].forEach(i=>toggle(i,false,1));layout()};
+  /* Researcher mode: the same page, shown and edited exactly as it is for a researcher (their own notes only).
+     Leaving it comes straight back to this review view. */
+  const rm=g('#rm');rm&&(rm.onclick=()=>{
+    document.body.classList.add('zen');
+    R.openPage({pages:pg,status:'draft',locked:false},()=>{document.body.classList.remove('zen');open(id)},null,ov.swap,'‹ Back to review');
+  });
   const dp=g('#dp');dp&&(dp.onclick=async()=>{if(await Danger.deletePage(pageId,pg.page_number)){document.dispatchEvent(new CustomEvent('rs-page-deleted',{detail:pageId}));ov.close()}});
   g('#hd').onclick=e=>e.currentTarget.classList.toggle('on',el.classList.toggle('hideall'));
   g('#zi').onclick=()=>Z.zoomBy(1.25);g('#zo').onclick=()=>Z.zoomBy(.8);g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);

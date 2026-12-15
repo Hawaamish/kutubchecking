@@ -34,12 +34,12 @@ const keysHtml=()=>`<div class="ksh"><b>Buttons and shortcuts</b><button class="
   <h3>More shortcuts</h3>${MORE.map(([d,k])=>`<div class="ksr more"><div>${d}</div>${kbd(k)}</div>`).join('')}
   <p class="muted small">Keys do not work while you are typing in a note. On a Mac, use ⌘ instead of Ctrl.</p>
   <button class="btn primary" data-kx>Got it</button>`;
-async function openPage(row,back,nav,swap){
+async function openPage(row,back,nav,swap,backLabel){
   const pg=row.pages,me=App.me,col=App.esc(me.color||'#6D28D9');
   const V={s:1,tx:0,ty:0,tool:'pen',snap:true,auto:false,ink:[],marks:[],co:[],W:1400,H:1900,locked:row.status==='submitted'||!!row.locked||!!row.history,loc:{}};
   const el=document.createElement('div');el.className='vw';
   el.innerHTML=`<div class="stg" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><defs><clipPath id="pgc"><rect id="cpr"/></clipPath></defs><g id="ik"></g><g id="mk"></g><g id="br"></g><g id="lv"></g></svg><div id="rl"></div><div id="cd"></div></div></div>
-  <button class="btn bk glass" id="bk">‹ Pages</button>
+  <button class="btn bk glass" id="bk">${App.esc(backLabel||'‹ Pages')}</button>
   <div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b>Page ${pg.page_number}</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx" id="stt"></span><span class="chip due tx" id="dc" hidden></span><span class="muted small tx" id="sa"></span><span class="muted small tx" id="tm"></span></div>
   <div class="lk glass" id="lk" hidden><span id="lt">Submitted. This page is locked.</span><button class="btn" id="rq">Request edit</button></div>
   <div class="tb glass" id="tb"><div class="grp">${btn('pn','pen','Pen','data-t="pen"')}${btn('er','erase','Eraser','data-t="er"')}${btn('un','undo','Undo')}</div><i></i>
