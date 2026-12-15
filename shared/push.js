@@ -7,9 +7,15 @@ let uid=null,want=new URLSearchParams(location.search).get('n');
 if(want)history.replaceState(history.state,'',location.pathname);
 ok&&navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const key=s=>Uint8Array.from(atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-async function sync(){const r=await navigator.serviceWorker.ready;
-  const s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(VAPID)}),j=s.toJSON();
-  const{error}=await sb.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});if(error)throw error}
+const wait=(p,sec,msg)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(msg)),sec*1000))]);
+async function sync(say=()=>{}){
+  say('Step 2 of 4: starting the background service…');
+  await wait(navigator.serviceWorker.register('/sw.js'),15,'Could not load sw.js. Reload and try again.');
+  const r=await wait(navigator.serviceWorker.ready,15,'Stuck at step 2: the background service did not start. Close the browser fully and reopen.');
+  say('Step 3 of 4: connecting to the push service…');
+  const s=await wait(r.pushManager.getSubscription().then(x=>x||r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key(VAPID)})),25,'Stuck at step 3: this browser cannot reach the push service. Use Chrome (not Brave or an in-app browser) and check your internet.'),j=s.toJSON();
+  say('Step 4 of 4: saving this phone…');
+  const{error}=await wait(sb.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}),15,'Stuck at step 4: the database did not answer.');if(error)throw new Error('Step 4: '+error.message)}
 async function off(){if(!ok)return;const s=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
   if(s){await sb.rpc('delete_push',{p_endpoint:s.endpoint});await s.unsubscribe()}uid=null}
 function gate(){
@@ -20,8 +26,10 @@ function gate(){
   const q=s=>m.querySelector(s),fail=t=>{q('[data-h]').textContent=t;q('[data-skip]').hidden=false};
   m.dataset.lock=1;q('[data-skip]').onclick=()=>m.close();
   if(help){q('[data-on]').hidden=true;fail(help)}
-  q('[data-on]').onclick=async()=>{try{if(await Notification.requestPermission()!=='granted')return fail('Permission was not given. Allow notifications in settings.');
-    await sync();m.close();await sb.rpc('push_test')}catch(e){fail(e.message)}}}
+  const say=t=>q('[data-h]').textContent=t;
+  q('[data-on]').onclick=async()=>{const btn=q('[data-on]');btn.disabled=true;try{say('Step 1 of 4: tap Allow. No question? Tap the bell or lock icon beside the web address.');
+    if(await wait(Notification.requestPermission(),30,'Stuck at step 1: no permission answer. Open the site settings beside the web address, allow Notifications, then reload.')!=='granted')throw new Error('Permission was not given. Allow notifications in settings, then reload.');
+    await sync(say);m.close();const{error}=await sb.rpc('push_test');toast(error?'Test alert failed: '+error.message:'Phone alerts enabled',error?1:0)}catch(e){fail(e.message);btn.disabled=false}}}
 function message(p){
   const m=App.modal(`<div class="list"><h2>Message from admin</h2><p class="muted small" data-w></p><div data-l></div><button class="btn primary">Close</button></div>`);
   m.style.zIndex=9999;m.querySelector('button').onclick=()=>m.close();
