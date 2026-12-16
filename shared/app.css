@@ -155,3 +155,23 @@ html{-webkit-text-size-adjust:100%}body{overscroll-behavior:none}
 .ab{display:grid;grid-template-rows:0fr;transition:grid-template-rows .18s cubic-bezier(.2,.8,.2,1)}.acc.open .ab{grid-template-rows:1fr}.ab>div{overflow:hidden;min-height:0;padding:0 .3rem}
 .aa{flex-wrap:wrap;padding:.1rem 0 .4rem}
 .warn{color:var(--bad)}details summary{cursor:pointer}details ol{margin:.5rem 0 0;padding-inline-start:1.2rem;line-height:1.7}code{font:.85em ui-monospace,Menlo,monospace;background:var(--gl2);padding:.1rem .35rem;border-radius:6px}
+/* ---- see-through annotations: the book text stays readable under shapes and branches ---- */
+.wd{--shape-op:.55;--branch-op:.6}            /* lower = more transparent */
+.wd svg :is(#mk,#ik)>:is(ellipse,rect,line){mix-blend-mode:multiply}
+.wd svg :is(#mk,#ik)>:is(ellipse,rect,line):not(.dim,[opacity]){opacity:var(--shape-op)}
+.wd svg #br{opacity:var(--branch-op)}
+
+/* lines and branch dots keep the same on-screen size above 100% zoom (--k is set in stage.js) */
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="1.8"]{stroke-width:calc(1.8px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="2"]{stroke-width:calc(2px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="2.2"]{stroke-width:calc(2.2px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="2.6"]{stroke-width:calc(2.6px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="3.4"]{stroke-width:calc(3.4px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="3.6"]{stroke-width:calc(3.6px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="5"]{stroke-width:calc(5px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="12"]{stroke-width:calc(12px*var(--k,1))}
+.wd svg :is(#mk,#br,#ik)>:is(ellipse,rect,line,path:not(#ik>path))[stroke-width="14"]{stroke-width:calc(14px*var(--k,1))}
+.wd svg #br>circle{transform:scale(var(--k,1));transform-box:fill-box;transform-origin:center}
+
+/* no number badges on the shapes: the number shows on the note card only */
+.wd svg #mk>g{display:none}
