@@ -19,15 +19,15 @@ async function sync(say=()=>{}){
 async function unsubscribe(){if(!ok)return;const s=await(await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
   if(s){await sb.rpc('delete_push',{p_endpoint:s.endpoint});await s.unsubscribe()}}
 async function off(){await unsubscribe();uid=null}
-/* Phone alerts are only for the installed app: a browser tab's notifications are attributed to the
-   raw web address and come with a "turn off"/site-settings link, which people read as spam.
-   In a browser tab we drop any existing subscription instead, and offer the install, once per device. */
+/* Only the installed app turns alerts on. A browser tab must never turn them off: on Android the tab
+   and the installed app share one subscription, so removing it here silenced the app too.
+   Signing out still removes it. */
 function offerInstall(){if(!App.me)return;const k='rs.installSeen.'+App.me.id;
   try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch{}
   window.Install?.offer()}
 function gate(){
   if(!App.me)return;if(document.querySelector('.mdl'))return setTimeout(gate,1500);
-  if(!alone){unsubscribe().catch(()=>{});return offerInstall()}
+  if(!alone)return offerInstall();
   if(ok&&Notification.permission==='granted')return sync().catch(e=>toast('Phone alerts: '+e.message,1));
   const help=!ok?'This browser cannot receive phone alerts. Use Chrome on Android, or the Home Screen app on iPhone.':Notification.permission==='denied'?'Notifications are blocked. Allow them in your browser or phone settings, then reload.':'';
   const m=App.modal(`<div class="list"><h2>Enable phone alerts</h2><p class="muted">You will be alerted even when this page is closed.</p><p class="small" data-h></p><button class="btn primary" data-on>Enable phone alerts</button><button class="btn" data-skip hidden>Continue for now</button></div>`);

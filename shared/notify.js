@@ -1,4 +1,4 @@
-/* Notifications: in the app only (no email, no phone alerts).
+/* Notifications: inside the app, with no email. Phone alerts for the installed app are in push.js.
    A bell with an unread count and a list (tags show up here), animated pop-ups, and a sound you can choose or upload. */
 (()=>{
 const{sb,esc,icon,ago}=App;
@@ -96,7 +96,7 @@ function local(n){ring();pop({id:'local-'+Date.now(),kind:n.kind||'reminder',tit
 /* ---------- sound settings ---------- */
 function settings(){
   const cur=()=>P.tone==='custom'&&file()?'custom':P.tone,nameOf=()=>{try{return localStorage.getItem(FK+'.name')||'Your sound'}catch{return'Your sound'}};
-  const m=App.modal(`<div class="list"><h2>Notification sound</h2><p class="muted small">Alerts appear inside the app only, with a sound. Nothing is sent by email or to your phone. This choice is saved on this device.</p>
+  const m=App.modal(`<div class="list"><h2>Notification sound</h2><p class="muted small">Alerts appear inside the app with a sound. If phone alerts are on, the installed app also sends them to your phone. Nothing is sent by email. This sound choice is saved on this device.</p>
   <label class="check"><input type="checkbox" id="s1" ${P.on?'checked':''}><span><b>Play a sound</b></span></label>
   <label class="small muted">Volume<input id="s2" type="range" min="0.1" max="1" step="0.05" value="${P.vol}"></label>
   <div class="tones" id="s3"></div>
