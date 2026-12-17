@@ -103,3 +103,10 @@ button,.btn,.ib,.ib2,[role=button],select,input{touch-action:manipulation}
 
 /* iPhone / iPad zoom the whole screen when a text box is under 16px, at any width */
 @media (pointer:coarse){html .card2 textarea,html .bub textarea,html .comp .ta-wrap :is(textarea,.mir){font-size:16px}}
+
+/* down arrow: go to the latest message */
+html .thr .comp{position:sticky}
+html .bub .bb>.thr .comp,html .hubd .thr .comp{position:relative}
+html .thr .comp>.jdn{position:absolute;inset-inline-end:6px;bottom:calc(100% + 6px);z-index:2;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--bg);color:var(--ink);border:1px solid var(--bd);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+html .thr .comp>.jdn[hidden]{display:none}
+@media (pointer:coarse){html .thr .comp>.jdn{width:44px;height:44px}}

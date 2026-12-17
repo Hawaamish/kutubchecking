@@ -66,6 +66,17 @@ function mount(host,c,ctx){
       if(glide&&n.scrollHeight-n.scrollTop-n.clientHeight*1.5>0)n.scrollTo({top:n.scrollHeight-n.clientHeight*1.5,behavior:'instant'});
       n.scrollTo({top:n.scrollHeight,behavior:glide?'smooth':'instant'})}if(n.matches('.bub,.hdet,.hubd,.card2,.vw'))break}};
   q('.msgs').addEventListener('load',()=>{if(Date.now()<pinUntil)pin()},true);   /* pictures that finish loading must not push it away */
+  /* small down arrow above the type box: shown while the latest message is out of sight, tap to go to it */
+  const jd=document.createElement('button');jd.type='button';jd.className='jdn';jd.hidden=true;jd.title='Go to the latest message';jd.setAttribute('aria-label',jd.title);
+  jd.innerHTML=App.icon('down',18);q('.comp').append(jd);
+  jd.addEventListener('mousedown',e=>e.preventDefault());/* keeps the keyboard open */
+  jd.onclick=e=>{e.stopPropagation();pinUntil=Date.now()+600;pin(true)};
+  let jr=0;
+  const jump=()=>{jr||(jr=requestAnimationFrame(()=>{jr=0;const L=q('.msgs'),all=L.querySelectorAll(':scope>.msg'),last=all[all.length-1];
+    jd.hidden=!last||!last.offsetParent||last.getBoundingClientRect().bottom<=Math.min(L.getBoundingClientRect().bottom,q('.comp').getBoundingClientRect().top)+24}))};
+  const onMove=()=>{if(!host.isConnected){document.removeEventListener('scroll',onMove,true);removeEventListener('resize',onMove);return}jump()};
+  document.addEventListener('scroll',onMove,true);addEventListener('resize',onMove);
+  const jro=new ResizeObserver(onMove);jro.observe(host);jro.observe(q('.msgs'));
   /* messages */
   const nodes=new Map(),rsvHtml=`<div class="rsv">${tick(16)}<span>Resolved. This thread is no longer in discussion.</span></div>`;
   const sigOf=m=>m.deleted_at?'x':[m.body_text,m.edited_at||'',ago(m.created_at),(m.mentions||[]).map(i=>person(i)?.color||'').join(','),(m.body?.files||[]).map(f=>f.p).join(','),editing===m.id?'E':'',col(m.author_id),nm(m.author_id)].join('\u0001');
@@ -93,7 +104,7 @@ function mount(host,c,ctx){
     nodes.forEach((n,id)=>{if(!keep.has(id)){n.el.remove();nodes.delete(id)}});
     if(M.length!==seen){const first=!seen,mine=M.length&&M[M.length-1].author_id===me.id;seen=M.length;
       requestAnimationFrame(()=>{if(Date.now()<pinUntil||!(first||near||mine))return;if(M.length)pin();else L.scrollTop=L.scrollHeight})}};
-  const draw=()=>{if(!host.isConnected){c.rf.delete(draw);ctl&&ctl.destroy();return}head();msgs()};
+  const draw=()=>{if(!host.isConnected){c.rf.delete(draw);ctl&&ctl.destroy();return}head();msgs();jump();setTimeout(jump,400)};
   /* reply box */
   const fi=q('input[type=file]'),pf=()=>{chips(q('.pf'),pend,ctx.loc);sync()};
   const add=async f=>{try{const u=await upload(ctx.pageId,f);pend.push(u);ctx.loc[u.p]=u.url;pf()}catch(er){toast(er.message,1)}};
