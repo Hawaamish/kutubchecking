@@ -44,11 +44,12 @@ function message(p){
   m.querySelector('[data-w]').textContent=`Page ${p.page_number} · Note ${p.note}`;
   sb.from('admin_messages').select('body,created_at').eq('callout_id',p.callout_id).order('created_at').then(({data})=>(data||[{body:p.preview}]).forEach(x=>{
     const d=document.createElement('p');d.dir='auto';d.style.whiteSpace='pre-wrap';d.textContent=x.body;m.querySelector('[data-l]').append(d)}))}
-function open(n){const p=n.payload||{};
-  if(App.me.role!=='researcher'){if(p.page_id&&typeof Review!=='undefined')Review.open(p.page_id,{cid:p.callout_id});return}
-  if(p.page_id&&App.cur?.id!==p.page_id||!document.querySelector('.vw')){
+function open(n){const p=n.payload||{},here=p.page_id&&App.cur?.id===p.page_id&&App.cur.el?.isConnected;
+  if(App.me.role!=='researcher'){if(here)App.cur.go(p.callout_id);else if(p.page_id&&typeof Review!=='undefined')Review.open(p.page_id,{cid:p.callout_id});return}
+  if(here)App.cur.go(p.callout_id);
+  else if(p.page_id){App.want={page:p.page_id,cid:p.callout_id};
     if(document.querySelector('.vw'))history.back();
-    let t=0;const go=()=>{const c=document.querySelector(`.pc2[data-id="${p.page_id}"]`);c?c.click():++t<20&&setTimeout(go,300)};p.page_id&&setTimeout(go,300)}
+    let t=0;const go=()=>{const c=document.querySelector(`.pc2[data-id="${p.page_id}"],.pc2[data-h="${p.page_id}"]`);c?c.click():++t<20&&setTimeout(go,300)};setTimeout(go,300)}
   if(n.kind==='admin_message')message(p)}
 async function byId(id){const{data}=await sb.from('notifications').select('id,kind,payload').eq('id',id).maybeSingle();if(!data)return;
   await sb.from('notifications').update({read_at:new Date().toISOString()}).eq('id',id);open(data)}

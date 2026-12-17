@@ -209,7 +209,7 @@ async function openPage(row,back,nav,swap,backLabel){
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&!c.del)){e.classList.add('leave');cds.delete(id);setTimeout(()=>e.remove(),230)}
     const items=V.co.filter(c=>!c.del).map(c=>({c,m:V.marks.find(m=>m.id===c.mark_id)})).filter(x=>x.m).map(x=>({...x,e:cardEl(x.c)}));
-    Geo.layout(items,V.W,V.H);
+    Z.steady(()=>Geo.layout(items,V.W,V.H));
     const sv=V.co.some(c=>c.id===V.sel&&!c.del)?V.sel:null;cds.forEach((e,id)=>{e.classList.toggle('sel',id===sv);e.classList.toggle('dimc',!!sv&&id!==sv)});
     items.forEach(({c,e})=>e.querySelectorAll('.sd').forEach(b=>b.classList.toggle('on',b.dataset.sd===Geo.side(c))));
     $('#br').innerHTML=V.co.filter(c=>!c.del).map(c=>{const m=V.marks.find(x=>x.id===c.mark_id),e=cds.get(c.id);if(!m||m.del||!e)return'';
@@ -230,17 +230,15 @@ async function openPage(row,back,nav,swap,backLabel){
     const h=hitAt(ev,V.marks.filter(m=>!m.del),bb);if(!h)return;const c=V.co.find(c=>c.mark_id===h.i.id&&!c.del);if(!c)return;
     clearTimeout(V.tap);select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();zoomPair(h.b,e);setTimeout(()=>{if(V.sel===c.id)zoomPair(h.b,e)},450)});
   function frame(c){const m=V.marks.find(x=>x.id===c.mark_id),e=cds.get(c.id);if(m&&e)Z.frame(bb(m),e)}
-  /* opening a note zooms the page to 90-100% on that note (and its mark when both fit), on computer and phone, even if zoom is locked */
-  function focusCard(c,e){const m=V.marks.find(x=>x.id===c.mark_id);if(!m||!e)return;const r=stg.getBoundingClientRect(),top=62,bot=App.compact()?20:110,availH=r.height-top-bot,pad=24,
-      cw=e.offsetWidth||Geo.CW,ch=e.offsetHeight||160,s=Math.max(.9,Math.min(1,(r.width-24)/cw,availH/ch)),
-      b=bb(m),box=[Math.min(b[0],e.offsetLeft),Math.min(b[1],e.offsetTop),Math.max(b[0]+b[2],e.offsetLeft+cw),Math.max(b[1]+b[3],e.offsetTop+ch)],
-      both=(box[2]-box[0]+2*pad)*s<=r.width&&(box[3]-box[1]+2*pad)*s<=availH,
-      cx=both?(box[0]+box[2])/2:e.offsetLeft+cw/2,cy=both?(box[1]+box[3])/2:e.offsetTop+ch/2,lock=V.zl;
-    V.zl=false;V.s=s;V.tx=r.width/2-cx*s;V.ty=top+availH/2-cy*s;wd.classList.add('anim');setT();clearTimeout(V.anT);V.anT=setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
   function focus(c,fresh){select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();
-    focusCard(c,e);
+    Z.center(e);
     if(App.compact())return bubbleFor(c,e);
     e.querySelector('textarea').focus({preventScroll:true})}
+  /* arriving from a notification: show that callout at 100% */
+  function goNote(cid){if(!cid)return;const c=V.co.find(x=>x.id===cid&&!x.del);if(!c)return toast('That note is no longer on this page',1);
+    if(el.classList.contains('clean'))$('#cl').click();
+    select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();
+    const go=()=>Z.center(e);go();setTimeout(go,450)}
   async function mkCallout(m,sideOv){if(V.locked)return;const ex=V.co.find(c=>c.mark_id===m.id&&!c.del);if(ex)return focus(ex,0);
     const row={id:uid(),page_id:pg.id,author_id:me.id,mark_id:m.id,number:Math.max(0,...V.co.map(c=>c.number||0))+1,side:sideOv||Geo.autoSide(m,V.W,V.H),body:{text:'',files:[]},body_text:'',dir:'auto'};
     const c={...row};V.co.push(c);render();focus(c,1);hPush({undo:()=>setDel('callouts',c,true),redo:()=>setDel('callouts',c,false)});
@@ -359,7 +357,7 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   if(idx>=0){$('#ps').textContent=`${idx+1} / ${nav.length}`;$('#pv').disabled=idx<=0;$('#nx').disabled=idx>=nav.length-1;$('#pv').onclick=()=>step(-1);$('#nx').onclick=()=>step(1)}
   else el.querySelectorAll('#pv,#nx').forEach(b=>b.hidden=true);
   new ResizeObserver(()=>layout()).observe(wd);
-  let rw=innerWidth;const onRs=()=>{el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub'))fit()}layout()};addEventListener('resize',onRs);noScroll(stg);noScroll(el);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
+  let rw=innerWidth;const onRs=()=>{el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub')&&!Z.typingIn())fit()}layout()};addEventListener('resize',onRs);noScroll(stg);noScroll(el);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
   /* ----- load ----- */
   const f=(t,s)=>sb.from(t).select(s).eq('page_id',pg.id).eq('author_id',me.id);
@@ -379,8 +377,9 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   rl.style.width=V.W+'px';rl.style.height=V.H+'px';rl.style.top=MT+'px';render();lockUI(!!rq.data?.length);fit();layout();wake();
   let z=0;try{z=+localStorage.getItem('rs.zoom')}catch{}
   if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();$('#zl').classList.add('on')}
-  {const k=App.take(pg.id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id:pg.id,V,flush}}
+  {const k=App.take(pg.id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id:pg.id,V,flush,el,go:goNote}}
   reveal();
+  if(App.want&&App.want.page===pg.id){const{cid}=App.want;App.want=null;goNote(cid)}
   const seen='rs.keys.seen.'+me.id;let first=true;try{first=!localStorage.getItem(seen)}catch{}
   if(first&&el.isConnected){showKeys(true);try{localStorage.setItem(seen,'1')}catch{}}
   /* the next page is fetched only when it is opened: no downloads for pages that are never viewed */

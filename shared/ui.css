@@ -100,3 +100,6 @@ button,.btn,.ib,.ib2,[role=button],select,input{touch-action:manipulation}
 /* long lists only lay out what is on screen */
 .ovr,.hrow,.scard{content-visibility:auto;contain-intrinsic-size:auto 76px}
 @media (prefers-reduced-motion:no-preference){.btn{transition:transform .12s,background .15s}}
+
+/* iPhone / iPad zoom the whole screen when a text box is under 16px, at any width */
+@media (pointer:coarse){html .card2 textarea,html .bub textarea,html .comp .ta-wrap :is(textarea,.mir){font-size:16px}}

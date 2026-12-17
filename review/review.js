@@ -142,7 +142,7 @@ async function open(id,opts={}){
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&vis(c))&&!e.classList.contains('leave')){e.classList.add('leave');ro.unobserve(e);setTimeout(()=>{if(e.classList.contains('leave')){e.remove();cds.delete(id);draw()}},230)}
     const items=V.co.filter(vis).map(c=>{const e=cardEl(c);e.classList.remove('leave');ro.observe(e);return{c,m:mark(c),e}});
-    Geo.layout(items,V.W,V.H);
+    Z.steady(()=>Geo.layout(items,V.W,V.H));
     cds.forEach((e,id)=>{e.classList.toggle('sel',id===V.sel);e.classList.toggle('dimc',!!V.sel&&id!==V.sel)});
     draw();
   }
@@ -185,7 +185,8 @@ async function open(id,opts={}){
   stg.onpointerup=stg.onpointercancel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;const d=drag;drag=null;
     if(d&&d.m<5){const r=stg.getBoundingClientRect(),x=(e.clientX-r.left-V.tx)/V.s,y=(e.clientY-r.top-V.ty)/V.s,pad=12/V.s;
       const hit=V.co.filter(vis).map(c=>({c,b:Geo.bb(mark(c),V.W)})).filter(({b})=>x>=b[0]-pad&&x<=b[0]+b[2]+pad&&y>=b[1]-pad&&y<=b[1]+b[3]+pad).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0];if(hit)toggle(hit.c.id);else if(V.sel){V.sel=null;layout()}}};
-  function onRs(){el.classList.toggle('compact',App.compact());if(!V.zl)fit();layout()}addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
+  /* only a real width change (rotation, window resize) refits: a keyboard or address bar must not zoom the page out */
+  let rw=innerWidth;function onRs(){el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub')&&!Z.typingIn())fit()}layout()}addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
   /* ---- admin: edit a locked note after confirming the personal code ---- */
   async function adminEdit(c){
@@ -205,7 +206,8 @@ async function open(id,opts={}){
     m.querySelector('form').onsubmit=async e=>{e.preventDefault();const t=m.querySelector('textarea').value,{error}=await sb.from('callouts').update({body:{...c.body,text:t},body_text:t}).eq('id',c.id);
       if(error){unlockUntil=0;return toast(error.message,1)}c.body={...c.body,text:t};c.body_text=t;c.admin_edited_at=new Date().toISOString();m.close();const el2=cds.get(c.id);el2&&fill(el2,c);toast('Note updated and marked as edited by admin')}}
   /* ---- go straight to a note (used by the Threads inbox and notifications) ---- */
-  function goTo(cid){const c=V.co.find(x=>x.id===cid);if(!c)return toast('That note is no longer on this page',1);V.on[c.author_id]=true;people();layout();toggle(cid,true);App.notify.readFor(cid)}
+  function goTo(cid){const c=V.co.find(x=>x.id===cid);if(!c)return toast('That note is no longer on this page',1);V.on[c.author_id]=true;people();toggle(cid,true,1);V.sel=cid;seen(c);layout();App.notify.readFor(cid);
+    const e=cds.get(cid),go=()=>Z.center(e);go();setTimeout(go,450);setTimeout(()=>{if(V.sel===cid)go()},1200)}
   /* ---- live updates: new notes, replies and status changes appear without reopening.
          Only this page's messages are streamed (filtered by page), not every message in the project. ---- */
   const ensureWho=async a=>{if(!V.who[a]){const{data}=await sb.from('profiles').select('id,full_name,email,color,role').eq('id',a).single();if(data)V.who[a]=data}};
@@ -222,7 +224,7 @@ async function open(id,opts={}){
   people();layout();fit();
   /* a locked zoom stays the same on every page */
   {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
-  {const k=App.take(id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id,V}}
+  {const k=App.take(id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id,V,el,go:goTo}}
   if(opts.cid)goTo(opts.cid);
 }
 return{home,grid,open,dueMap};

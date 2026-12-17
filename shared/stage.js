@@ -26,5 +26,26 @@ App.stage=({V,stg,wd,pc,key,onZoom})=>{
       fitS=Math.min(r.width/(x1-x0),bot/(y1-y0),1.4),s=V.s>fitS?fitS:(App.compact()&&V.s<.6?Math.min(fitS,.8):V.s);
     if(s===V.s&&V.tx+x0*s>=0&&V.tx+x1*s<=r.width&&V.ty+y0*s>=0&&V.ty+y1*s<=bot+60)return;
     V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=bot/2+8-(y0+y1)/2*s;glide()};
-  return{setT,glide,zoomAt,zoomBy,fit,wheel,pinchStart,pinchMove,frame};
+  /* ---- focus one callout at exactly 100%: used while typing in it and when arriving from a notification ---- */
+  let held=null,until=0,ft=0;
+  /* visible height of the stage: an on-screen keyboard covers the page without resizing it on iPhone / iPad */
+  const seen=()=>{const r=rect(),v=window.visualViewport;return v?Math.min(r.height,v.offsetTop+v.height-r.top):r.height};
+  const typingIn=()=>{const a=document.activeElement;return a&&/^(TEXTAREA|INPUT)$/.test(a.tagName)&&stg.contains(a)?a.closest('.card2'):null};
+  const center=e=>{if(!e||!e.isConnected)return;const r=rect(),top=62,bot=App.compact()?20:90,free=seen()-top-bot,h=e.offsetHeight||160;
+    held=e;until=Date.now()+2500;
+    V.s=zs=1;/* zs: do not overwrite the person's locked zoom */
+    V.tx=Math.round(r.width/2-(e.offsetLeft+e.offsetWidth/2));
+    V.ty=Math.round((h<free?top+(free-h)/2:top)-e.offsetTop);glide()};
+  /* re-arranging the notes must not slide the one being read or written away from the screen */
+  const steady=move=>{const e=typingIn()||(Date.now()<until?held:null),x=e&&e.offsetLeft,y=e&&e.offsetTop;move();
+    if(e&&(e.offsetLeft!==x||e.offsetTop!==y)){V.tx-=(e.offsetLeft-x)*V.s;V.ty-=(e.offsetTop-y)*V.s;setT()}};
+  /* a growing note stays above the bottom edge / keyboard */
+  const follow=e=>{const over=V.ty+(e.offsetTop+e.offsetHeight)*V.s-(seen()-12);if(over>0){V.ty-=over;setT()}};
+  const refocus=ms=>{clearTimeout(ft);ft=setTimeout(()=>{const e=typingIn();e&&center(e)},ms)};
+  stg.addEventListener('focusin',e=>{if(e.target.matches('textarea,input:not([type=file]):not([type=checkbox])'))refocus(280)});
+  stg.addEventListener('input',()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const e=typingIn();e&&follow(e)})));
+  const vv=window.visualViewport,onVV=()=>{if(!stg.isConnected)return vv.removeEventListener('resize',onVV);typingIn()&&refocus(120)};
+  vv&&vv.addEventListener('resize',onVV);
+  ['pointerdown','wheel'].forEach(t=>stg.addEventListener(t,()=>{until=0},{capture:true,passive:true}));
+  return{setT,glide,zoomAt,zoomBy,fit,wheel,pinchStart,pinchMove,frame,center,steady,typingIn};
 };
