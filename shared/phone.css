@@ -1,0 +1,175 @@
+/* PHONE LAYOUT (screens up to 700px wide). Loaded after every other stylesheet; desktop and tablet are not touched.
+   Idea: one calm, flat screen at a time.
+     - the top tabs are replaced by ONE pill at the bottom ("where am I") that opens a sheet of big tiles
+     - the account actions (sign out, feedback, install) live behind the round initials button at the top
+     - no search boxes on phones
+   Rules start with "#app" on purpose: an id beats the long selectors in the older sheets, so no !important is needed. */
+
+/* things that only exist on phones stay invisible everywhere else */
+#pdock,#pacct,.ps-wrap{display:none}
+
+@media (max-width:700px){
+
+/* ---------- 0. one palette of calm surfaces, built from the colours each theme already has ---------- */
+body{--ph-surf:color-mix(in srgb,var(--ink) 5%,var(--bg));--ph-surf2:color-mix(in srgb,var(--ink) 9%,var(--bg));
+  --ph-line:color-mix(in srgb,var(--ink) 11%,transparent);--ph-on:#04211d;--ph-r:20px;background:var(--bg);background-image:none;font-size:16px}
+body.zen:not(.night){--ph-on:#fff}
+body:not(.landing):not(.zen)::before{display:none}                 /* the glowing corners cost speed and add noise */
+#app .glass{background:var(--ph-surf);border:1px solid var(--ph-line);box-shadow:none;border-radius:var(--ph-r)}
+#app .card{padding:1rem 1.1rem}
+#app h2{font-size:1.3rem}
+
+/* ---------- 1. no search boxes on phones ---------- */
+#gs,.srch,.sbox,.hq,.gtb,#app .ovc[data-go=search]{display:none}
+
+/* ---------- 2. top bar: name of the app, bell, round account button ---------- */
+#app .bar{position:sticky;top:0;z-index:30;margin:0;padding:calc(.45rem + env(safe-area-inset-top,0px)) max(1rem,env(safe-area-inset-right,0px)) .45rem max(1rem,env(safe-area-inset-left,0px));
+  gap:.15rem;border-radius:0;border:0;border-bottom:1px solid var(--ph-line);box-shadow:none;background:color-mix(in srgb,var(--bg) 96%,transparent)}
+#app .bar .brand{font-size:1.15rem;letter-spacing:0}
+#app .bar .who,#app .bar #install-app,#app .bar #so{display:none}    /* still in the page: the account sheet clicks them */
+#app .bellb{width:44px;height:44px;padding:0;border-radius:50%}
+.pacct{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer;color:#fff;-webkit-tap-highlight-color:transparent}
+#app .pacct{display:grid}
+.pacct i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font:700 .8rem/1 var(--ui);font-style:normal;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.pacct:active i{transform:scale(.92)}
+
+/* ---------- 3. page body ---------- */
+#app .wrap,#app .wrap.wide{padding:1rem max(1rem,env(safe-area-inset-right,0px)) calc(7rem + env(safe-area-inset-bottom,0px)) max(1rem,env(safe-area-inset-left,0px))}
+#app .atop,#app #tabs,#app #rtabs{display:none}                    /* replaced by the bottom pill; the buttons stay in the page for the pill to press */
+#app .sec{margin:1.3rem 0 .55rem;font-size:.75rem}
+
+/* the two views inside a section (Requests | Threads ...) become one clean switch */
+#app .subt{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;margin:0 0 1rem;border-radius:14px;background:var(--ph-surf2)}
+#app .subt .fb{display:flex;align-items:center;justify-content:center;min-height:42px;padding:.4rem .5rem;border:0;border-radius:11px;background:transparent;color:var(--mut);font-size:.98rem;box-shadow:none;transform:none}
+#app .subt .fb.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+
+/* ---------- 4. the bottom pill and the sheet of big tiles ---------- */
+#pdock{position:fixed;left:50%;bottom:calc(.9rem + env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:40;display:block;animation:psPop .35s cubic-bezier(.3,1.4,.5,1)}
+body:has(.vw) #pdock,body:has(.mdl) #pdock,body:has(.ps-wrap) #pdock,html.kb-open #pdock{display:none}
+.pd-main{position:relative;display:flex;align-items:center;gap:.6rem;height:56px;padding:0 1.05rem 0 .45rem;border:0;border-radius:99px;cursor:pointer;
+  background:var(--ink);color:var(--bg);font:700 1.02rem var(--ui);box-shadow:0 12px 28px -8px rgba(0,0,0,.5);-webkit-tap-highlight-color:transparent;transition:transform .15s}
+.pd-main:active{transform:scale(.95)}
+.pd-ic{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--acc);color:var(--ph-on)}
+.pd-ic svg,.ps-ti svg{width:22px;height:22px}
+.pd-t{max-width:11rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-ch{display:grid;place-items:center;opacity:.65}.pd-ch svg{width:18px;height:18px}
+.pd-n{position:absolute;top:-4px;inset-inline-end:-2px;min-width:1.35rem;height:1.35rem;padding:0 .35rem;border-radius:99px;background:var(--bad);color:#fff;
+  font:700 .72rem/1.35rem var(--ui);font-style:normal;text-align:center;box-shadow:0 0 0 3px var(--bg)}
+.pd-n[hidden]{display:none}
+
+.ps-wrap{position:fixed;inset:0;z-index:220;display:flex;align-items:flex-end;justify-content:center}
+.ps-bd{position:absolute;inset:0;background:rgba(4,8,20,.55);animation:psFade .2s}
+.ps-panel{position:relative;width:100%;max-width:34rem;max-height:88dvh;overflow:auto;overscroll-behavior:contain;padding:.55rem 1rem calc(1.2rem + env(safe-area-inset-bottom,0px));
+  border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);border-top:1px solid var(--ph-line);animation:psUp .28s cubic-bezier(.2,.9,.3,1);touch-action:pan-y}
+.ps-wrap.out .ps-panel{animation:psDown .17s ease-in forwards}.ps-wrap.out .ps-bd{animation:psFade .17s reverse forwards}
+.ps-grab{display:block;width:40px;height:4px;margin:0 auto .9rem;border-radius:9px;background:var(--ph-line)}
+.ps-h{margin:.2rem .2rem .8rem;font-size:.78rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+
+.ps-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.ps-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:1.1rem;min-height:116px;padding:1rem;text-align:start;cursor:pointer;
+  border:1px solid var(--ph-line);border-radius:22px;background:var(--ph-surf);color:var(--ink);font:700 1.05rem var(--ui);-webkit-tap-highlight-color:transparent;transition:transform .15s,background .15s}
+.ps-tile:active{transform:scale(.96)}
+.ps-ti{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--ph-surf2)}
+.ps-tile.on{background:var(--acc);border-color:transparent;color:var(--ph-on)}
+.ps-tile.on .ps-ti{background:rgba(255,255,255,.28)}
+.ps-tn{position:absolute;top:.8rem;inset-inline-end:.8rem;min-width:1.5rem;height:1.5rem;padding:0 .45rem;border-radius:99px;background:var(--bad);color:#fff;font:700 .78rem/1.5rem var(--ui);font-style:normal;text-align:center}
+.ps-tile:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;min-height:84px;gap:.9rem}   /* a lone last tile spans the full width */
+
+.ps-me{display:flex;align-items:center;gap:.85rem;margin:.1rem .2rem 1rem}
+.ps-me i{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;color:#fff;font:700 1.05rem/1 var(--ui);font-style:normal;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.ps-me div{min-width:0}.ps-me b{display:block;font-size:1.15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-me .chip{margin-top:.2rem}
+.ps-list{display:grid;gap:.5rem}
+.ps-row{display:flex;align-items:center;gap:.85rem;width:100%;min-height:56px;padding:.5rem 1rem;text-align:start;cursor:pointer;border:1px solid var(--ph-line);border-radius:18px;background:var(--ph-surf);color:var(--ink);font:600 1.02rem var(--ui);-webkit-tap-highlight-color:transparent}
+.ps-row:active{background:var(--ph-surf2)}.ps-row svg{width:22px;height:22px;flex:none;color:var(--mut)}
+.ps-row.bad{color:var(--bad)}.ps-row.bad svg{color:var(--bad)}
+
+@keyframes psUp{from{transform:translateY(100%)}}
+@keyframes psDown{to{transform:translateY(100%)}}
+@keyframes psFade{from{opacity:0}}
+@keyframes psPop{from{opacity:0;transform:translateY(20px) scale(.9)}}
+
+/* ---------- 5. dialogs: same sheet look ---------- */
+.mdl>.card:not(.pop){border:0;border-top:1px solid var(--ph-line);border-radius:28px 28px 0 0;background:var(--bg);box-shadow:none;padding-top:1.4rem}
+.mdl>.card:not(.pop)::before{content:'';position:absolute;top:.55rem;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:9px;background:var(--ph-line)}
+.mdl>.card:not(.pop){position:relative}
+
+/* ---------- 6. messages and banners sit above the pill ---------- */
+.toast{bottom:calc(1.2rem + env(safe-area-inset-bottom,0px))}
+body:has(#pdock):not(:has(.vw)) .toast{bottom:calc(6.2rem + env(safe-area-inset-bottom,0px))}
+body:has(#pdock):not(:has(.vw)) .upd{bottom:calc(6.2rem + env(safe-area-inset-bottom,0px));left:1rem;right:1rem}
+
+/* ---------- 7. page cards: two calm columns ---------- */
+#app .pg{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin-bottom:1.4rem}
+#app .pg .pc2{padding:.4rem .4rem .7rem;border:1px solid var(--ph-line);border-radius:18px;box-shadow:none;transform:none}
+#app .pg .pc2.lockd{opacity:.75}
+#app .pc2 img{border-radius:13px}
+#app .pc2 .row{display:grid;gap:.2rem;margin:.55rem .3rem 0;justify-content:stretch}
+#app .pc2 .row b{font-size:1.02rem}
+#app .pc2 .small{margin:.15rem .3rem 0}
+#app .pc2 .chip{justify-self:start;padding:0;border:0;background:none;color:var(--mut);font-size:.82rem}
+#app .pc2 .chip::before{content:'';display:inline-block;width:.5rem;height:.5rem;margin-inline-end:.4rem;border-radius:50%;background:var(--mut);vertical-align:.04rem}
+#app .pc2 .chip[data-s=done]::before{background:var(--ok)}
+#app .pc2 .chip[data-s=work]::before{background:#e8a33a}
+#app .pc2 .chip[data-s=lock]::before{background:var(--mut);opacity:.5}
+#app .pc2 .chip svg{display:none}
+/* each project name becomes a quiet label */
+#app .rh~h2,#app .wrap h2:has(+.pg),#app #rpanes h2{margin:1.2rem .1rem .65rem;padding:0;border:0;font-size:.78rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+#app #gtb+h2{margin-top:.3rem}
+
+/* ---------- 8. researcher home ---------- */
+#app .rh{display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;margin-bottom:1.2rem}
+#app .rh>.card{padding:1.1rem 1.2rem;border-radius:24px;font-size:1rem}
+#app .rh h2{margin:0 0 .5rem;font-size:1.6rem}
+#app .rh-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:.3rem 0 1rem}
+#app .rh-stats span{font-size:.8rem}#app .rh-stats b{font-size:2rem}
+#app .rh-sum .prog{height:.5rem;margin:0}
+/* the due-date calendar folds away until it is wanted */
+#app .rh>.rh-cal{padding:0}
+#app .rh-cal>.row{flex-wrap:nowrap;min-height:56px;padding:.5rem 1.2rem;cursor:pointer;gap:.5rem;-webkit-tap-highlight-color:transparent}
+#app .rh-cal>.row::after{content:'';flex:none;width:9px;height:9px;margin-inline-start:.2rem;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+#app .rh-cal.pc-open>.row::after{transform:translateY(2px) rotate(-135deg)}
+#app .rh-cal #cal{padding:0 1rem 1rem}
+#app .rh-cal:not(.pc-open) #cal{display:none}
+#app .rh-cal .cd{height:2.4rem;font-size:.9rem;border-radius:10px}
+#app .rh-cal .calw span{font-size:.7rem}
+#app .duebn{margin:0 0 1rem;padding:.8rem .9rem;border-radius:20px}
+#app .dayl{padding:.9rem 1rem}
+
+#app .fab{display:none}                                           /* feedback is in the account sheet now */
+#app .subfab{bottom:calc(1rem + env(safe-area-inset-bottom,0px));max-width:calc(100% - 2rem);height:3.4rem;padding:0 1.2rem 0 .5rem;color:var(--ph-on);box-shadow:0 12px 26px -10px rgba(0,0,0,.5)}
+#app .subpad{height:6.5rem}
+
+/* ---------- 9. admin and reviewer lists ---------- */
+#app .hban{padding:.8rem 1rem;border-radius:20px;background:var(--ph-surf);border-color:var(--ph-line)}
+#app .hban.has{background:color-mix(in srgb,var(--acc) 16%,var(--bg));border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+#app .ixl{gap:.55rem}
+#app .ixr{padding:.8rem .9rem;border-radius:18px;background:var(--ph-surf);border-color:var(--ph-line);box-shadow:none;opacity:1}
+#app .ixr.unread{background:color-mix(in srgb,var(--acc) 11%,var(--bg));border-color:color-mix(in srgb,var(--acc) 38%,transparent);box-shadow:none}
+#app .ixa{margin-top:.6rem}#app .ixa .btn{flex:1 1 7rem;min-height:44px;font-size:.95rem}
+
+/* threads: filters scroll sideways in one line; the list can scroll past the pill */
+#app .htool{gap:.5rem}
+#app .htool select{flex:1 1 7rem;min-height:44px;border-radius:14px}
+#app .htool .btn{min-height:44px;border-radius:14px}
+#app .hf{flex-wrap:nowrap;overflow-x:auto;margin-inline:-1rem;padding:.1rem 1rem .25rem;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#app .hf::-webkit-scrollbar{display:none}
+#app .hf .fb{min-height:40px;padding:.3rem .95rem;background:var(--ph-surf);border-color:var(--ph-line);box-shadow:none;transform:none}
+#app .hf .fb.on{background:var(--acc);color:var(--ph-on);border-color:transparent}
+#app .hscroll{padding-bottom:6.5rem}
+#app .hrow{border-radius:18px;background:var(--ph-surf);border-color:var(--ph-line)}
+#app .hrow.unread{background:color-mix(in srgb,var(--acc) 11%,var(--bg));border-color:color-mix(in srgb,var(--acc) 38%,transparent);box-shadow:none}
+#app .hrow .hr-in{padding:.7rem .8rem;gap:.7rem}
+#app .hrow:not(.unread){opacity:.9}
+
+/* overview cards and tables */
+#app .ovg{grid-template-columns:minmax(0,1fr);gap:.65rem}
+#app .ovc{padding:1rem 1.1rem;border-radius:20px}
+#app .ovr{border-radius:16px}
+
+/* buttons and fields: comfortable thumbs, flat look */
+#app .btn{border-radius:14px;box-shadow:none;background:var(--ph-surf2);border-color:var(--ph-line)}
+#app .btn.primary{background:var(--acc);color:var(--ph-on);border-color:transparent}
+#app input,#app select{border-radius:14px;background:var(--ph-surf);border-color:var(--ph-line)}
+.mdl .btn{box-shadow:none}
+}
