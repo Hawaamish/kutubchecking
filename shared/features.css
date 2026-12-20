@@ -274,3 +274,10 @@ select option{background:Canvas;color:CanvasText}
 .card2 .cbody::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--c) 65%,transparent);border-radius:99px}
 .card2 .thr:not(.big) .msgs{max-height:none;overflow:visible}   /* one scrollbar per card, not one inside another */
 .card2 .comp{position:sticky;bottom:0;z-index:1}
+
+/* Go to page */
+.gtb{display:flex;align-items:center;gap:.5rem;padding:.35rem .4rem .35rem .8rem;border-radius:14px;margin:0 0 1rem;max-width:21rem}
+.gtb .gti{display:grid;place-items:center;color:var(--mut)}.gtb input{flex:1;min-width:0;width:100%;border:0!important;background:transparent!important;box-shadow:none!important;padding:.35rem .2rem}
+.gtb .btn{white-space:nowrap;padding:.4rem .8rem}
+.gtp input{width:100%;font-size:1.4rem;text-align:center;margin:.3rem 0}.gte{color:var(--bad);margin:0}
+@media (max-width:640px){.gtb{max-width:none}}

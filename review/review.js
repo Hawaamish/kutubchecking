@@ -28,7 +28,9 @@ async function pages(me,v){
   const old=new Set((b.data||[]).filter(x=>x.archived).map(x=>x.id));
   const rows=(o.data||[]).filter(r=>!old.has(r.batch_id));if(!rows.length){v.innerHTML='<div class="glass card empty">No pages are assigned to you yet.</div>';return}
   const inProj={};(b.data||[]).forEach(x=>inProj[x.project_id]=(inProj[x.project_id]||0)+1);
-  v.innerHTML=(b.data||[]).filter(x=>rows.some(r=>r.batch_id===x.id)).map(x=>`<h2>${esc(x.name)}${inProj[x.project_id]>1?` <span class="chip">revision ${x.revision}</span>`:''}</h2><div id="g${x.id}" style="margin-bottom:1.5rem"></div>`).join('');
+  const bn=new Map((b.data||[]).map(x=>[x.id,x.name+(inProj[x.project_id]>1?' · revision '+x.revision:'')]));
+  v.innerHTML='<div id="gtb"></div>'+(b.data||[]).filter(x=>rows.some(r=>r.batch_id===x.id)).map(x=>`<h2>${esc(x.name)}${inProj[x.project_id]>1?` <span class="chip">revision ${x.revision}</span>`:''}</h2><div id="g${x.id}" style="margin-bottom:1.5rem"></div>`).join('');
+  Goto.bar(v.querySelector('#gtb'),rows.map(r=>({id:r.id,n:r.page_number,label:'Page '+r.page_number+' · '+(bn.get(r.batch_id)||'')})),x=>open(x.id));
   (b.data||[]).forEach(x=>{const el=v.querySelector('[id="g'+x.id+'"]');el&&grid(el,rows.filter(r=>r.batch_id===x.id),'',{dues})});
 }
 const chips=Thread.chips;
@@ -39,7 +41,7 @@ async function navList(batchId){const c=navCache.get(batchId);if(c&&Date.now()-c
 async function open(id,opts={}){
   const el=document.createElement('div');el.className='vw rv';
   el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><g id="ik"></g><g id="br"></g></svg><div id="cd"></div></div></div>
-  <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
+  <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><button class="pn" id="gt" title="Go to page ( G )" aria-label="Go to page" disabled>${icon('goto',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
   <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
   if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
@@ -50,7 +52,7 @@ async function open(id,opts={}){
   const V={s:1,tx:0,ty:0,zl:false,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
   let pinch=null,drag=null,pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
   const kd=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||document.querySelector('.mdl'))return;
-    if(e.key==='['||(e.altKey&&e.key==='ArrowLeft'))step(-1);else if(e.key===']'||(e.altKey&&e.key==='ArrowRight'))step(1)};
+    if(e.key==='['||(e.altKey&&e.key==='ArrowLeft'))step(-1);else if(e.key===']'||(e.altKey&&e.key==='ArrowRight'))step(1);else if(e.key.toLowerCase()==='g'){e.preventDefault();gotoDlg()}};
   document.addEventListener('keydown',kd);
   /* a new tag arriving while the page is open puts a star on that note */
   const onTag=ev=>{const n=ev.detail,p=n&&n.payload;if(!p||!/^mention|^tag/.test(n.kind)||p.page_id!==pageId||!p.callout_id)return;
@@ -62,6 +64,9 @@ async function open(id,opts={}){
   const go=pid=>{if(!pid||pid===pageId||going)return;going=true;open(pid,{replace:true,swap:ov.swap}).catch(e=>{going=false;toast(e.message,1)})};
   const step=d=>{const i=nav.findIndex(p=>p.id===pageId),n=nav[i+d];n&&go(n.id)};
   g('#pv').onclick=()=>step(-1);g('#nx').onclick=()=>step(1);
+  /* go to any page of this project by its number */
+  const gotoDlg=()=>{if(nav.length<2||going)return;Goto.dialog(nav.map(p=>({id:p.id,n:p.page_number})),{current:pg&&pg.page_number,onGo:x=>go(x.id)})};
+  g('#gt').onclick=gotoDlg;
   const[pgR,ik,mk,co,as0,tm,rv,tg]=await Promise.all([sb.from('pages').select('id,batch_id,page_number,normal_path,zoom_path').eq('id',id).single(),sb.from('ink_layers').select('author_id,data').eq('page_id',id),
     sb.from('marks').select('id,author_id,kind,geometry').eq('page_id',id).is('deleted_at',null),sb.from('callouts').select('id,author_id,mark_id,number,side,body,body_text,status,assigned_to,admin_edited_at').eq('page_id',id).is('deleted_at',null),
     sb.from('researcher_assignments').select('researcher_id,status,due_date,locked').eq('page_id',id),sb.from('profiles').select('id,full_name,email,color,role').in('role',['admin','reviewer']).eq('active',true),
@@ -75,7 +80,7 @@ async function open(id,opts={}){
   g('#tt').textContent='Page '+pg.page_number;V.ink=ik.data||[];V.mk=mk.data||[];V.co=co.data||[];as.data?.forEach(a=>{V.st[a.researcher_id]=a.locked&&a.status!=='submitted'?'locked':a.status;V.due[a.researcher_id]=a.due_date?{d:String(a.due_date).slice(0,10),pend:a.status!=='submitted'&&!a.locked}:null});V.team=tm.data||[];
   (tg.data||[]).forEach(n=>n.payload?.callout_id&&V.tags.add(n.payload.callout_id));
   V.team.forEach(p=>V.who[p.id]=p);
-  navList(pg.batch_id).then(l=>{nav=l;const i=l.findIndex(p=>p.id===pageId);g('#ps').textContent=i>=0?`${i+1} / ${l.length}`:'';g('#pv').disabled=i<=0;g('#nx').disabled=i<0||i>=l.length-1});
+  navList(pg.batch_id).then(l=>{nav=l;const i=l.findIndex(p=>p.id===pageId);g('#ps').textContent=i>=0?`${i+1} / ${l.length}`:'';g('#pv').disabled=i<=0;g('#nx').disabled=i<0||i>=l.length-1;g('#gt').disabled=l.length<2});
   const revs=rv.error?[]:(rv.data||[]);
   if(revs.length>1){const b=g('#vr');b.hidden=false;b.onclick=()=>{const old=el.querySelector('.vpop');if(old)return old.remove();
     const pp=document.createElement('div');pp.className='vpop glass';pp.innerHTML='<div class="sec" style="margin:0 0 .4rem">Versions of page '+pg.page_number+'</div>'+revs.map(r=>`<button class="vi ${r.page_id===pageId?'on':''}" data-p="${r.page_id}"><b>${esc(r.batch_name)}</b><span class="muted small">revision ${r.revision} · ${r.callouts_total} notes · ${r.callouts_open} open</span></button>`).join('');

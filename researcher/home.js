@@ -60,7 +60,7 @@ async function home(me,v,again){
     <div class="prog"><i style="width:${total?done/total*100:0}%"></i></div>
 </div>
     <div class="glass card rh-cal"><div class="row"><b class="sp">${icon('calendar',16)} Due dates</b>${dueMap.size?'':'<span class="muted small">None set yet</span>'}</div><div id="cal"></div></div></section>
-    <div id="duebn"></div><div id="dayl"></div>
+    <div id="gtb"></div><div id="duebn"></div><div id="dayl"></div>
     ${Object.entries(by).map(([b,L])=>`<h2>${esc(b)}</h2><div class="pg" style="margin-bottom:1.5rem">${L.map(card).join('')}</div>`).join('')}
     ${prev.length?`<details class="prevp"><summary>${icon('lock',15)} Previous pages <span class="chip">${prev.length}</span><span class="muted small"> · taken back by your admin. Your notes stay visible here, locked.</span></summary><div class="pg" style="margin-top:.8rem">${prev.map(r=>`<div class="glass pc2 lockd" data-h="${r.pages.id}"><img alt="" data-p="${esc(r.pages.thumb_path||'')}"><div class="row"><b>Page ${r.pages.page_number}</b><span class="chip">${icon('lock',12)} Previous</span></div><div class="small muted">${esc(r.pages.batches.name)}</div></div>`).join('')}</div></details>`:''}
     <div class="subpad"></div>${total?submitPill(done,total,todo.length):''}`;
@@ -69,6 +69,7 @@ async function home(me,v,again){
   v.querySelectorAll('img[data-p]').forEach(i=>i.dataset.p&&io.observe(i));
   const back=()=>home(me,v,1),open=id=>{const r=rows.find(r=>r.pages.id===id);R.openPage(r,back,rows.filter(x=>x.pages.batches.name===r.pages.batches.name))};
   v.querySelectorAll('.pc2[data-id]').forEach(c=>c.onclick=()=>open(c.dataset.id));
+  Goto.bar(v.querySelector('#gtb'),rows.map(r=>({id:r.pages.id,n:r.pages.page_number,label:'Page '+r.pages.page_number+' · '+r.pages.batches.name})),x=>open(x.id));
   if(!again){const k=App.peek();if(k&&rows.some(r=>r.pages.id===k.id))open(k.id)}
   v.querySelectorAll('.pc2[data-h]').forEach(c=>c.onclick=()=>R.openPage(prev.find(r=>r.pages.id===c.dataset.h),back,prev));
   /* calendar: tap a day to list the pages due then */

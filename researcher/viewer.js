@@ -23,7 +23,7 @@ async function load(path,bucket){
 const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write with the pen. Draw a line from the page out into the grey area to make a smooth pointer line with a note. A finger moves the page and pinches to zoom','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
   ['undo','Undo','Take back the last change','Ctrl+Z'],['redo','Redo','Put it back','Ctrl+Y'],['snap','Snap','Hold the pen still at the end of a stroke to make a neat shape',''],
   ['auto','Auto-note','Open a note as soon as a shape is made',''],['focus','Focus','Dim everything except the lines you are reading','F'],['clean','Clean','Hide your marks and notes to see the plain page','C'],
-  ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],
+  ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],['goto','Go to page','Type a page number to jump straight to that page','G'],
   ['lock','Lock zoom','Keep the same zoom on every page',''],['finger','Finger draws','Off: a finger only moves the page, the pen writes. On: a finger can write too (no stylus)',''],['down','Hide','Hide the toolbar. Tap Tools to bring it back','']];
 const MORE=[['Move while using the pen','Space + drag'],['Previous / next page','[ and ]'],['Previous / next page','Alt + ← →'],['Zoom with the mouse','Ctrl + scroll'],
   ['Zoom to a mark and its note','Double-click'],['Paste a picture into a note','Ctrl+V'],['Unselect a note, close this list','Esc'],['Open or close this list','?']];
@@ -40,11 +40,11 @@ async function openPage(row,back,nav,swap,backLabel){
   const el=document.createElement('div');el.className='vw';
   el.innerHTML=`<div class="stg" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><defs><clipPath id="pgc"><rect id="cpr"/></clipPath></defs><g id="ik"></g><g id="mk"></g><g id="br"></g><g id="lv"></g></svg><div id="rl"></div><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">${App.esc(backLabel||'‹ Pages')}</button>
-  <div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b>Page ${pg.page_number}</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><span class="chip tx" id="stt"></span><span class="chip due tx" id="dc" hidden></span><span class="muted small tx" id="sa"></span><span class="muted small tx" id="tm"></span></div>
+  <div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b>Page ${pg.page_number}</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><button class="pn" id="gt" title="Go to page ( G )" aria-label="Go to page">${icon('goto',16)}</button><span class="chip tx" id="stt"></span><span class="chip due tx" id="dc" hidden></span><span class="muted small tx" id="sa"></span><span class="muted small tx" id="tm"></span></div>
   <div class="lk glass" id="lk" hidden><span id="lt">Submitted. This page is locked.</span><button class="btn" id="rq">Request edit</button></div>
   <div class="tb glass" id="tb"><div class="grp">${btn('pn','pen','Pen','data-t="pen"')}${btn('er','erase','Eraser','data-t="er"')}${btn('un','undo','Undo')}</div><i></i>
   <div class="grp">${btn('zo','minus','Zoom out')}<button class="pc" id="pc" title="Fit page">100%</button>${btn('zi','plus','Zoom in')}</div><i></i>${btn('mb','more','More','aria-expanded="false"')}</div>
-  <div class="tbm glass" id="mm" hidden>${btn('mv','move','Move','data-t="hand"')}${btn('re','redo','Redo')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}${btn('sn','snap','Snap','','on')}${btn('au','auto','Auto-note')}${btn('fd','finger','Finger draws')}${btn('fc','focus','Focus')}${btn('cl','clean','Clean')}${btn('th','theme','Night')}<button class="ib2" id="ks" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" aria-expanded="false">${KBI}<small>Shortcuts</small></button>${btn('hd','down','Hide')}</div>
+  <div class="tbm glass" id="mm" hidden>${btn('mv','move','Move','data-t="hand"')}${btn('re','redo','Redo')}${btn('ft','fit','Fit')}${btn('gp','goto','Go to page')}${btn('zl','lock','Lock zoom')}${btn('sn','snap','Snap','','on')}${btn('au','auto','Auto-note')}${btn('fd','finger','Finger draws')}${btn('fc','focus','Focus')}${btn('cl','clean','Clean')}${btn('th','theme','Night')}<button class="ib2" id="ks" title="Keyboard shortcuts ( ? )" aria-label="Keyboard shortcuts" aria-expanded="false">${KBI}<small>Shortcuts</small></button>${btn('hd','down','Hide')}</div>
   <aside class="rp ksp glass" id="kp" aria-label="Buttons and shortcuts" hidden></aside>
   <button class="ib2 tbt glass" id="tt" hidden title="Show tools" aria-label="Show tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="${'M4 7h16M4 12h16M4 17h16'}"/></svg><small>Tools</small></button>`;
   if(swap){el.style.cssText='visibility:hidden;animation:none'}
@@ -336,7 +336,7 @@ async function openPage(row,back,nav,swap,backLabel){
     if(e.key==='?'){showKeys($('#kp').hidden);return}
     if(e.key==='['||(e.altKey&&e.key==='ArrowLeft')){$('#pv').click();return}if(e.key===']'||(e.altKey&&e.key==='ArrowRight')){$('#nx').click();return}
     if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}if(e.ctrlKey||e.metaKey)return;
-    if(k==='p')tool('pen');else if(k==='v')tool('hand');else if(k==='e')tool('er');else if(k==='0')fit();else if(k==='f')$('#fc').click();else if(k==='c')$('#cl').click();else if(k==='t')$('#th').click();else if(k==='+'||k==='=')zoomAt(1.25,...ctr());else if(k==='-')zoomAt(.8,...ctr())};
+    if(k==='p')tool('pen');else if(k==='v')tool('hand');else if(k==='e')tool('er');else if(k==='0')fit();else if(k==='g'){e.preventDefault();gotoDlg()}else if(k==='f')$('#fc').click();else if(k==='c')$('#cl').click();else if(k==='t')$('#th').click();else if(k==='+'||k==='=')zoomAt(1.25,...ctr());else if(k==='-')zoomAt(.8,...ctr())};
   const ku=e=>{if(isSp(e)){if(!/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))e.preventDefault();spaceOff()}};
   document.addEventListener('keydown',kd);document.addEventListener('keyup',ku);addEventListener('blur',spaceOff);
 
@@ -379,7 +379,12 @@ $('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr
   /* next / previous page: same viewer, pending saves are flushed first */
   const idx=nav?nav.findIndex(r=>r.pages.id===pg.id):-1,step=d=>{const n=nav&&nav[idx+d];if(n&&!V.going){V.going=true;openPage(n,back,nav,ov.swap).catch(e=>{toast(e.message,1);V.going=false})}};
   if(idx>=0){$('#ps').textContent=`${idx+1} / ${nav.length}`;$('#pv').disabled=idx<=0;$('#nx').disabled=idx>=nav.length-1;$('#pv').onclick=()=>step(-1);$('#nx').onclick=()=>step(1)}
-  else el.querySelectorAll('#pv,#nx').forEach(b=>b.hidden=true);
+  else el.querySelectorAll('#pv,#nx,#gt,#gp').forEach(b=>b.hidden=true);
+  /* go to any page of this project by its number */
+  const gotoDlg=()=>{if(!nav||idx<0||V.going)return;
+    Goto.dialog(nav.map(r=>({id:r.pages.id,n:r.pages.page_number,label:r.pages.batches.name})),{current:pg.page_number,onGo:x=>{const n=nav.find(r=>r.pages.id===x.id);
+      if(n&&n.pages.id!==pg.id&&!V.going){V.going=true;openPage(n,back,nav,ov.swap).catch(e=>{toast(e.message,1);V.going=false})}}})};
+  $('#gt').onclick=gotoDlg;$('#gp').onclick=()=>{more(false);gotoDlg()};
   new ResizeObserver(()=>layout()).observe(wd);
   let rw=innerWidth;const onRs=()=>{el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub')&&!Z.typingIn())fit()}layout()};addEventListener('resize',onRs);noScroll(stg);noScroll(el);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
