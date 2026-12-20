@@ -20,7 +20,7 @@ async function load(path,bucket){
     return URL.createObjectURL(await r.blob())}catch{return sign(3600)}
 }
 /* shortcut list: [icon, button, what it does, key] */
-const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write with the pen. A finger moves the page and pinches to zoom','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
+const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write with the pen. Draw a line from the page out into the grey area to make a smooth pointer line with a note. A finger moves the page and pinches to zoom','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
   ['undo','Undo','Take back the last change','Ctrl+Z'],['redo','Redo','Put it back','Ctrl+Y'],['snap','Snap','Hold the pen still at the end of a stroke to make a neat shape',''],
   ['auto','Auto-note','Open a note as soon as a shape is made',''],['focus','Focus','Dim everything except the lines you are reading','F'],['clean','Clean','Hide your marks and notes to see the plain page','C'],
   ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],
@@ -87,8 +87,27 @@ async function openPage(row,back,nav,swap,backLabel){
   function outl(m){const[x,y,w,h]=bb(m),o=[],n=28;
     if(m.kind==='circle')for(let i=0;i<n;i++){const t=i/n*6.283;o.push([x+w/2+w/2*Math.cos(t),y+h/2+h/2*Math.sin(t)])}
     else if(m.kind==='box')for(let i=0;i<=n;i++){const t=i/n;o.push([x+w*t,y],[x+w*t,y+h],[x,y+h*t],[x+w,y+h*t])}
+    else if(Geo.lpts(m,V.W)){const L=Geo.lpts(m,V.W);for(let k=1;k<L.length;k++)for(let i=0;i<=8;i++)o.push([L[k-1][0]+(L[k][0]-L[k-1][0])*i/8,L[k-1][1]+(L[k][1]-L[k-1][1])*i/8])}
     else{const g=m.geometry,a=px([g.x1,g.y1]),b=px([g.x2,g.y2]);for(let i=0;i<=n;i++)o.push([a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n])}
     return o}
+  /* ----- pull-out line: a stroke that starts on the page and ends in the grey area becomes a smooth line plus a note ----- */
+  const segD=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)return D(p,a);const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l));return D(p,[a[0]+t*dx,a[1]+t*dy])};
+  const rdp=(P,e)=>{if(P.length<3)return P;let m=0,k=0;const a=P[0],b=P[P.length-1];for(let i=1;i<P.length-1;i++){const d=segD(P[i],a,b);if(d>m){m=d;k=i}}
+    return m>e?[...rdp(P.slice(0,k+1),e).slice(0,-1),...rdp(P.slice(k),e)]:[a,b]};
+  /* how far a world point is outside the page rectangle, and which side it is on */
+  const outBy=w=>{const l=MG-w[0],r=w[0]-MG-V.W,t=MT-w[1],b=w[1]-MT-V.H,m=Math.max(l,r,t,b);return{d:Math.max(0,m),side:m===l?'left':m===r?'right':m===t?'top':'bottom'}};
+  const GREY=44;/* the line ends this far into the grey area, so the note card has room beside it */
+  function leader(P){
+    if(P.length<4||!inPage(P[0]))return null;
+    let i=P.findIndex(p=>outBy(p).d>0);if(i<1)return null;
+    let j=P.findIndex((p,k)=>k>=i&&outBy(p).d>=GREY);if(j<0)j=P.length-1;
+    const end=P[j],o=outBy(end);if(o.d<10/V.s)return null;
+    let Q=P.slice(0,j+1),L=0;for(let k=1;k<Q.length;k++)L+=D(Q[k-1],Q[k]);if(L<30)return null;
+    /* even out hand shake first (ends stay put), then keep only the points that matter */
+    Q=Q.map((p,k)=>k===0||k===Q.length-1?p:[0,1,2,3,4].reduce((s,n)=>{const q=Q[Math.min(Q.length-1,Math.max(0,k-2+n))];return[s[0]+q[0]/5,s[1]+q[1]/5]},[0,0]));
+    let e=7,S=rdp(Q,e);while(S.length>10){e*=1.4;S=rdp(Q,e)}
+    const n=S.map(p=>un(p).map(r4));
+    return{world:S,side:o.side,geo:{x1:n[0][0],y1:n[0][1],x2:n.at(-1)[0],y2:n.at(-1)[1],pts:n}}}
   /* Square or circle: which outline does the whole stroke follow more closely? Points are spaced evenly first, so
      slowing down at corners (or holding still to snap) does not skew the result, and a slightly tilted shape is straightened. */
   function fitShape(P,L){
@@ -114,6 +133,7 @@ async function openPage(row,back,nav,swap,backLabel){
   const shape=(m,cls='')=>{const a=`class="${cls}" stroke="${col}" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"`,[x,y,w,h]=bb(m);
     if(m.kind==='circle')return`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`;
     if(m.kind==='box')return`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`;
+    const Lp=Geo.lpts(m,V.W);if(Lp)return`<path ${a} d="${Geo.smoothD(Lp)}"/>`;
     const g=m.geometry,p=px([g.x1,g.y1]),q=px([g.x2,g.y2]);return`<line ${a} x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`};
   const paths=new WeakMap(),pathD=s=>{let d=paths.get(s);if(!d)paths.set(s,d='M'+s.map(p=>px(p).map(v=>v.toFixed(1)).join(' ')).join('L'));return d};
   const anchor=(m,side)=>Geo.anchor(m,side,V.W);
@@ -132,6 +152,7 @@ async function openPage(row,back,nav,swap,backLabel){
   function liveDraw(){if(lraf)return;lraf=requestAnimationFrame(()=>{lraf=0;const lv=$('#lv');
     if(!g){lv.textContent='';lp=null;return}
     if(g.shape){lv.innerHTML=shape({kind:g.shape.kind,geometry:g.shape.geo},'snap');lp=null;return}
+    if(g.out){const L=leader(g.pts);if(L){lv.innerHTML=`<path stroke="${col}" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round" d="${Geo.smoothD(L.world)}"/>`;lp=null;return}}
     if(!lp||!lv.contains(lp)){lv.innerHTML=`<path clip-path="url(#pgc)" stroke="${col}" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;lp=lv.firstChild;ld='';lend=0}
     if(lend>g.pts.length){ld='';lend=0}
     for(;lend<g.pts.length;lend++){const p=g.pts[lend];ld+=(lend?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}
@@ -284,11 +305,14 @@ async function openPage(row,back,nav,swap,backLabel){
     else if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
       const L=e.getCoalescedEvents?e.getCoalescedEvents():[];let mv=false;const rc=wd.getBoundingClientRect();for(const c of(L.length?L:[e])){const w=wp(c,rc);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);if(D(w,g.hold)>3.5/V.s){g.hold=w;mv=true}}}
       /* a resting pen keeps sending tiny pressure/tilt events: only real movement restarts the hold-to-snap timer */
-      if(mv){liveDraw();arm()}else if(g.pts.length!==g.drawn){liveDraw()}g.drawn=g.pts.length}
+      g.out=outBy(g.pts.at(-1)).d>0;
+      if(mv){liveDraw();g.out?clearTimeout(g.h):arm()}else if(g.pts.length!==g.drawn){liveDraw()}g.drawn=g.pts.length}
     else if(g.m==='er')erase(wp(e),g.b)};
   /* finishing a pen stroke: a recognised shape becomes a mark, anything else stays as ink */
   function finishPen(x){const P=x.pts.filter(inPage),ink=()=>{if(P.length>1){const st=P.map(p=>un(p).map(r4));V.ink.push(st);later('ink',saveInk);draw();hPush({undo:()=>{V.ink=V.ink.filter(s=>s!==st);later('ink',saveInk);draw()},redo:()=>{V.ink.push(st);later('ink',saveInk);draw()}})}};
-    if(x.shape){const m=commit(x.shape);V.auto?mkCallout(m):chip(m)}else ink()}
+    const pl=!x.shape&&leader(x.pts);
+    if(pl){const m=commit({kind:'line',geo:pl.geo});mkCallout(m,pl.side)}
+    else if(x.shape){const m=commit(x.shape);V.auto?mkCallout(m):chip(m)}else ink()}
   stg.onpointerup=stg.onpointercancel=e=>{
     if(!ptrs.delete(e.pointerId))return;if(e.pointerId===penId){penId=null;penAt=performance.now()}
     if(touches().length<2)pinch=null;const x=g;if(!x||(x.id!=null&&x.id!==e.pointerId))return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';

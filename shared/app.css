@@ -157,8 +157,8 @@ html{-webkit-text-size-adjust:100%}body{overscroll-behavior:none}
 .warn{color:var(--bad)}details summary{cursor:pointer}details ol{margin:.5rem 0 0;padding-inline-start:1.2rem;line-height:1.7}code{font:.85em ui-monospace,Menlo,monospace;background:var(--gl2);padding:.1rem .35rem;border-radius:6px}
 /* ---- see-through annotations: the book text stays readable under shapes and branches ---- */
 .wd{--shape-op:.55;--branch-op:.6}            /* lower = more transparent */
-.wd svg :is(#mk,#ik)>:is(ellipse,rect,line){mix-blend-mode:multiply}
-.wd svg :is(#mk,#ik)>:is(ellipse,rect,line):not(.dim,[opacity]){opacity:var(--shape-op)}
+.wd svg :is(#mk,#ik)>:is(ellipse,rect,line),.wd svg #mk>path{mix-blend-mode:multiply}
+.wd svg :is(#mk,#ik)>:is(ellipse,rect,line):not(.dim,[opacity]),.wd svg #mk>path:not(.dim,[opacity]){opacity:var(--shape-op)}
 .wd svg #br{opacity:var(--branch-op)}
 
 /* lines and branch dots keep the same on-screen size above 100% zoom (--k is set in stage.js) */

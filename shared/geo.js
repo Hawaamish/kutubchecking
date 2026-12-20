@@ -3,11 +3,22 @@
 const Geo=(()=>{
 const MG=380,MT=300,MB=300,CW=300,SIDES=['left','right','top','bottom'];
 const side=c=>SIDES.includes(c.side)?c.side:'right';
+/* A pull-out line (drawn from the page out into the grey area) is a 'line' mark that also keeps its smoothed points in geometry.pts.
+   Older marks have no pts and stay straight lines. */
+const lpts=(m,W)=>{const p=m.kind==='line'&&m.geometry&&m.geometry.pts;return Array.isArray(p)&&p.length>1?p.map(q=>[MG+q[0]*W,MT+q[1]*W]):null};
+/* smooth curve through the points (Catmull-Rom turned into cubic curves); two points stay a straight line */
+function smoothD(P){const f=n=>n.toFixed(1),n=P.length;let d='M'+f(P[0][0])+' '+f(P[0][1]);
+  if(n<3)return d+'L'+f(P[n-1][0])+' '+f(P[n-1][1]);
+  for(let i=0;i<n-1;i++){const a=P[Math.max(0,i-1)],b=P[i],c=P[i+1],e=P[Math.min(n-1,i+2)];
+    d+='C'+f(b[0]+(c[0]-a[0])/6)+' '+f(b[1]+(c[1]-a[1])/6)+' '+f(c[0]-(e[0]-b[0])/6)+' '+f(c[1]-(e[1]-b[1])/6)+' '+f(c[0])+' '+f(c[1])}
+  return d}
 /* a mark's box in world pixels: [x, y, w, h] */
-function bb(m,W){const g=m.geometry;let r;
+function bb(m,W){const g=m.geometry;let r;const L=lpts(m,W);
+  if(L){const X=L.map(p=>p[0]),Y=L.map(p=>p[1]),x=Math.min(...X),y=Math.min(...Y);return[x,y,Math.max(...X)-x,Math.max(...Y)-y]}
   if(m.kind==='circle')r=[g.cx-g.rx,g.cy-g.ry,g.rx*2,g.ry*2];else if(m.kind==='box')r=[g.x,g.y,g.w,g.h];else r=[Math.min(g.x1,g.x2),Math.min(g.y1,g.y2),Math.abs(g.x2-g.x1),Math.abs(g.y2-g.y1)];
   return[MG+r[0]*W,MT+r[1]*W,r[2]*W,r[3]*W]}
-const anchor=(m,sd,W)=>{const[x,y,w,h]=bb(m,W);return sd==='left'?[x,y+h/2]:sd==='top'?[x+w/2,y]:sd==='bottom'?[x+w/2,y+h]:[x+w,y+h/2]};
+/* a pull-out line is joined to its note at the grey-area end of the line */
+const anchor=(m,sd,W)=>{const L=lpts(m,W);if(L)return L.at(-1);const[x,y,w,h]=bb(m,W);return sd==='left'?[x,y+h/2]:sd==='top'?[x+w/2,y]:sd==='bottom'?[x+w/2,y+h]:[x+w,y+h/2]};
 /* the nearest page edge for a new note: top / bottom only when the mark sits at the very top or bottom */
 function autoSide(m,W,H){const[x,y,w,h]=bb(m,W),cy=y+h/2-MT;return cy<H*.06?'top':cy>H*.94?'bottom':x+w/2<MG+W/2?'left':'right'}
 const attach=(e,sd)=>sd==='left'?[e.offsetLeft+CW,e.offsetTop+20]:sd==='top'?[e.offsetLeft+CW/2,e.offsetTop+e.offsetHeight]:sd==='bottom'?[e.offsetLeft+CW/2,e.offsetTop]:[e.offsetLeft,e.offsetTop+20];
@@ -47,5 +58,5 @@ function extent(els,W,H,pageOnly){let x0=MG,x1=MG+W,y0=MT,y1=MT+H;
   if(!pageOnly)els.forEach(e=>{x0=Math.min(x0,e.offsetLeft);x1=Math.max(x1,e.offsetLeft+CW);y0=Math.min(y0,e.offsetTop);y1=Math.max(y1,e.offsetTop+e.offsetHeight)});
   return{x0,x1,y0,y1}}
 const sideBtns=()=>['top','left','right','bottom'].map(s=>`<button class="ib sd" data-sd="${s}" title="Place this note ${s==='top'?'above':s==='bottom'?'below':'on the '+s+' of'} the page" aria-label="Place note ${s}">${App.icon('up',13)}</button>`).join('');
-return{MG,MT,MB,CW,side,eff,bb,anchor,autoSide,attach,branch,layout,extent,sideBtns};
+return{MG,MT,MB,CW,side,eff,bb,lpts,smoothD,anchor,autoSide,attach,branch,layout,extent,sideBtns};
 })();

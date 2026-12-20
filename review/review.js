@@ -97,7 +97,7 @@ async function open(id,opts={}){
   /* page only (phones), or the page with every note around it */
   const fit=m=>Z.fit(m,cards());
   const sh=(m,c)=>{const[x,y,w,h]=Geo.bb(m,V.W),a=`stroke="${c}" stroke-width="3.4" fill="none" stroke-linecap="round"`;
-    return m.kind==='circle'?`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`:m.kind==='box'?`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`:`<line ${a} x1="${MG+m.geometry.x1*V.W}" y1="${MT+m.geometry.y1*V.W}" x2="${MG+m.geometry.x2*V.W}" y2="${MT+m.geometry.y2*V.W}"/>`};
+    return m.kind==='circle'?`<ellipse ${a} cx="${x+w/2}" cy="${y+h/2}" rx="${w/2}" ry="${h/2}"/>`:m.kind==='box'?`<rect ${a} x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>`:Geo.lpts(m,V.W)?`<path ${a} stroke-linejoin="round" d="${Geo.smoothD(Geo.lpts(m,V.W))}"/>`:`<line ${a} x1="${MG+m.geometry.x1*V.W}" y1="${MT+m.geometry.y1*V.W}" x2="${MG+m.geometry.x2*V.W}" y2="${MT+m.geometry.y2*V.W}"/>`};
   /* ---- svg: ink, shapes (no number badges), branches ---- */
   const sd_=new WeakMap(),strokeD=s=>{let d=sd_.get(s);if(!d)sd_.set(s,d='M'+s.map(p=>(MG+p[0]*V.W).toFixed(1)+' '+(MT+p[1]*V.W).toFixed(1)).join('L'));return d};
   let inkHtml='';
