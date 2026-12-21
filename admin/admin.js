@@ -158,32 +158,62 @@ function pages(el){
 }
 async function enc(bmp,w,qq){const k=Math.min(1,w/bmp.width),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   return{blob:await new Promise(r=>c.toBlob(r,'image/webp',qq)),w:c.width,h:c.height}}
+/* PDF pages are turned into pictures in the browser; pdf.js is loaded only when a PDF is chosen */
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/';
+async function openPdf(file){
+  const lib=await import(PDFJS+'pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.mjs';
+  return lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise}
+async function pdfImage(doc,k){
+  const pg=await doc.getPage(k),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(2000/v.width,3600/v.height)}),c=document.createElement('canvas');
+  c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;pg.cleanup();return c}
+/* asks which page number the first page of the PDF is; resolves to null if cancelled */
+const askFirst=(name,count,def)=>new Promise(ok=>{
+  const m=App.modal(`<form class="list"><h2>First page number</h2><p class="muted small"><span dir="auto">${esc(name)}</span> has ${count} page${count===1?'':'s'}. What page number is its first page?</p>
+    <input type="number" min="1" step="1" required value="${def}" aria-label="Page number of the first page"><p class="small" data-r></p>
+    <div class="row"><button class="btn primary sp">Continue</button><button type="button" class="btn" data-c>Cancel</button></div></form>`),x=m.querySelector('input'),
+    show=()=>{const f=+x.value;m.querySelector('[data-r]').textContent=f>=1?(count===1?`It will be saved as page ${f}.`:`Pages will be numbered ${f} to ${f+count-1}.`):''},
+    done=v=>{m.close();ok(v)};
+  m.dataset.lock=1;x.oninput=show;show();x.select();
+  m.querySelector('[data-c]').onclick=()=>done(null);
+  m.querySelector('form').onsubmit=e=>{e.preventDefault();done(Math.floor(+x.value))}});
 async function uploadPanel(p){
   const b=bOf(S.batch);if(!b){p.innerHTML='<div class="muted">Create a project first.</div>';return}
   const{data:ex}=await sb.from('pages').select('page_number').eq('batch_id',S.batch),have=new Set((ex||[]).map(x=>x.page_number));
   let items=[],busy=false;
-  p.innerHTML=`<div class="drop" id="dz" tabindex="0"><b>Drop page images here</b><span class="muted small">or choose many files at once</span><button type="button" class="btn" id="pick">Choose images</button><input id="fi" type="file" accept="image/*" multiple hidden></div>
-  <div class="row"><label class="check"><input type="checkbox" id="byname" checked><span>Take page numbers from file names (page_12.jpg is page 12)</span></label><label class="small muted">Otherwise start at <input id="st" type="number" min="1" value="${Math.max(0,...have)+1}" style="width:6rem;display:inline-block"></label></div>
+  p.innerHTML=`<div class="drop" id="dz" tabindex="0"><b>Drop page images or a PDF here</b><span class="muted small">many images at once, or one PDF</span><button type="button" class="btn" id="pick">Choose images or PDF</button><input id="fi" type="file" accept="image/*,application/pdf,.pdf" multiple hidden></div>
+  <div class="row"><label class="check" id="bnw"><input type="checkbox" id="byname" checked><span>Take page numbers from file names (page_12.jpg is page 12)</span></label><label class="small muted"><span id="stl">Otherwise start at</span> <input id="st" type="number" min="1" value="${Math.max(0,...have)+1}" style="width:6rem;display:inline-block"></label></div>
   ${b.revision>1?'<label class="check"><input type="checkbox" id="carry" checked><span>Give each new page the same researchers and reviewers as the same page number in the previous revision</span></label>':''}
   <div class="ufl" id="fl"></div><div class="row"><button class="btn primary" id="up" disabled>Upload</button><div class="sp prog"><i id="pg"></i></div><span class="small muted" id="pt"></span></div>
   <div class="small muted">Pages that already exist in this revision are skipped. To replace pages, make a new revision. Each image is saved in up to 3 small sizes (the large zoom copy only when the scan is big enough to need it) to keep storage and downloads low.</div>`;
   const q=s=>p.querySelector(s),numOf=n=>{const m=/(\d+)(?!.*\d)/.exec(n.replace(/\.[^.]+$/,''));return m?+m[1]:null};
   function number(){const by=q('#byname').checked;let seq=+q('#st').value||1;const used=new Set();
-    items.forEach(i=>{if(!i.manual)i.n=by?numOf(i.f.name):null});items.forEach(i=>{if(i.n!=null)used.add(i.n)});
+    items.forEach(i=>{if(!i.manual)i.n=i.pdf?seq+i.k-1:by?numOf(i.name):null});items.forEach(i=>{if(i.n!=null)used.add(i.n)});
     items.forEach(i=>{if(i.n==null){while(used.has(seq)||have.has(seq))seq++;i.n=seq;used.add(seq)}})}
   function draw(){const cnt={};items.forEach(i=>cnt[i.n]=(cnt[i.n]||0)+1);
     items.forEach(i=>{i.s=have.has(i.n)?'exists':cnt[i.n]>1&&items.find(x=>x.n===i.n)!==i?'dup':'new'});
     q('#fl').innerHTML=items.map((i,k)=>{const s=i.st||i.s,lab={new:'new',exists:'already there, skipped',dup:'same number as another file, skipped',work:'uploading…',done:'uploaded',fail:'failed'}[s];
-      return`<div class="ufr ${s}"><span class="un" title="${esc(i.f.name)}">${esc(i.f.name)}</span><label class="small muted">Page <input type="number" min="1" value="${i.n}" data-k="${k}" ${busy?'disabled':''}></label><span class="chip">${lab}${i.err?': '+esc(i.err):''}</span></div>`}).join('');
+      return`<div class="ufr ${s}"><span class="un" title="${esc(i.name)}">${esc(i.name)}</span><label class="small muted">Page <input type="number" min="1" value="${i.n}" data-k="${k}" ${busy?'disabled':''}></label><span class="chip">${lab}${i.err?': '+esc(i.err):''}</span></div>`}).join('');
     q('#fl').querySelectorAll('input[data-k]').forEach(x=>x.onchange=()=>{const i=items[+x.dataset.k];i.n=Math.max(1,+x.value||1);i.manual=true;draw()});
     const n=items.filter(i=>i.s==='new'&&!i.st).length;q('#up').disabled=busy||!n;q('#up').textContent=n?`Upload ${n} page${n===1?'':'s'}`:'Upload'}
-  const add=files=>{const imgs=[...files].filter(f=>f.type.startsWith('image/')).sort((a,c)=>a.name.localeCompare(c.name,undefined,{numeric:true}));if(!imgs.length)return toast('Choose image files',1);
-    items=imgs.map(f=>({f}));number();draw()};
+  const mode=pdf=>{q('#bnw').hidden=pdf;q('#bnw').style.display=pdf?'none':'';q('#stl').textContent=pdf?'First page of the PDF is page':'Otherwise start at'};
+  const add=async files=>{if(busy)return;const all=[...files],pdfs=all.filter(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));
+    if(pdfs.length){if(all.length>1)return toast('Choose one PDF on its own',1);
+      const f=pdfs[0];let doc;busy=true;q('#up').disabled=true;q('#pt').textContent='Opening PDF…';
+      try{doc=await openPdf(f)}catch(e){toast(e.name==='PasswordException'?'This PDF is password protected. Remove the password and try again.':'Could not open this PDF: '+e.message,1)}
+      busy=false;q('#pt').textContent='';
+      const first=doc&&await askFirst(f.name,doc.numPages,Math.max(0,...have)+1);
+      if(first==null){doc&&doc.destroy();return draw()}
+      mode(true);q('#st').value=first;q('#pg').style.width='0';
+      items=Array.from({length:doc.numPages},(_,x)=>({pdf:doc,k:x+1,name:`${f.name} · PDF page ${x+1}`}));number();return draw()}
+    const imgs=all.filter(f=>f.type.startsWith('image/')).sort((a,c)=>a.name.localeCompare(c.name,undefined,{numeric:true}));if(!imgs.length)return toast('Choose image files or a PDF',1);
+    mode(false);items=imgs.map(f=>({f,name:f.name}));number();draw()};
   const dz=q('#dz'),fi=q('#fi');q('#pick').onclick=()=>fi.click();fi.onchange=()=>{add(fi.files);fi.value=''};
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
   dz.addEventListener('drop',e=>add(e.dataTransfer.files));
   q('#byname').onchange=q('#st').onchange=()=>{items.forEach(i=>i.manual=false);number();draw()};
-  async function put(i){const bmp=await createImageBitmap(i.f);try{const big=bmp.width>1500;/* a small scan needs no separate zoom copy */
+  async function put(i){const bmp=i.pdf?await pdfImage(i.pdf,i.k):await createImageBitmap(i.f);try{const big=bmp.width>1500;/* a small scan needs no separate zoom copy */
       const[t,n,z]=await Promise.all([enc(bmp,240,.65),enc(bmp,1400,.8),big?enc(bmp,2000,.72):null]);
       const{data:row,error}=await sb.from('pages').insert({batch_id:S.batch,page_number:i.n}).select().single();if(error)throw error;
       const up=(nm,x)=>sb.storage.from('pages').upload(`${row.id}/${nm}.webp`,x.blob,{contentType:'image/webp',upsert:true,cacheControl:'31536000'});
@@ -192,7 +222,7 @@ async function uploadPanel(p){
       const rs=await Promise.all([up('thumb',t),up('normal',n),z&&up('zoom',z)].filter(Boolean)),e2=rs.find(x=>x.error)?.error;
       if(e2){await undo();throw e2}
       const u2=await sb.from('pages').update({thumb_path:files[0],normal_path:files[1],zoom_path:z?files[2]:null,width:n.w,height:n.h}).eq('id',row.id);if(u2.error){await undo();throw u2.error}}
-    finally{bmp.close&&bmp.close()}}
+    finally{if(bmp.close)bmp.close();else bmp.width=bmp.height=0}}
   q('#up').onclick=async()=>{const todo=items.filter(i=>i.s==='new'&&!i.st),total=todo.length;let done=0,bad=0,fin=0;busy=true;draw();
     const work=async()=>{for(;;){const i=todo.shift();if(!i)return;i.st='work';draw();
       try{await put(i);i.st='done';have.add(i.n);done++}catch(e){i.st='fail';i.err=e.message;bad++}
