@@ -1,0 +1,6 @@
+/* offline archive only */
+.ar-body{padding:0 .9rem 3rem}.ar-t{width:100%;border-collapse:collapse;font-size:.85rem}
+.ar-t td,.ar-t th{border-bottom:1px solid var(--bd);padding:.4rem;text-align:start;vertical-align:top;white-space:pre-wrap;word-break:break-word}
+.ar-scroll{overflow-x:auto}.ar-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:.7rem}
+.ar-files>div{padding:.7rem;display:grid;gap:.4rem;align-content:start}.ar-files img{width:100%;height:9rem;object-fit:cover;border-radius:10px;cursor:zoom-in}
+.hdet{display:block}.pc2 img{width:100%}
