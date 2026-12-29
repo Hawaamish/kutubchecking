@@ -30,10 +30,15 @@ App.bidi=(ta,...mirrors)=>{let last='auto';
   const set=()=>{const d=App.dirOf(ta.value);if(d)last=d;const v=ta.value?last:'auto';[ta,...mirrors.filter(Boolean)].forEach(x=>{if(x.dir!==v)x.dir=v})};
   ['input','compositionend','change'].forEach(ev=>ta.addEventListener(ev,set));set();return set};
 /* full-size look at an attached picture */
-App.lightbox=(src,name)=>{const m=document.createElement('div');m.className='lbx';m.innerHTML='<img alt=""><button class="lbc" aria-label="Close">×</button><div class="lbn"></div>';
+/* from: the element that was tapped; the picture grows out of it and shrinks back into it */
+App.lightbox=(src,name,from)=>{const m=document.createElement('div');m.className='lbx';m.innerHTML='<img alt=""><button class="lbc" aria-label="Close">×</button><div class="lbn"></div>';
   m.querySelector('img').src=src;m.querySelector('.lbn').textContent=name||'';
-  const close=()=>{document.removeEventListener('keydown',kd,true);m.remove()},kd=e=>{if(e.key==='Escape'){e.stopPropagation();close()}};
-  m.onclick=e=>{if(e.target.tagName!=='IMG')close()};document.addEventListener('keydown',kd,true);document.body.append(m)};
+  const im=m.querySelector('img'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;let shut=false;
+  const path=()=>{const a=from.getBoundingClientRect(),b=im.getBoundingClientRect();return a.width&&b.width?{transform:`translate(${a.left+a.width/2-b.left-b.width/2}px,${a.top+a.height/2-b.top-b.height/2}px) scale(${a.width/b.width},${a.height/b.height})`}:{opacity:0}};
+  const close=()=>{if(shut)return;shut=true;document.removeEventListener('keydown',kd,true);if(!from||calm||!from.isConnected)return m.remove();
+    m.classList.add('bye');im.animate([{transform:'none'},path()],{duration:240,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});setTimeout(()=>m.remove(),230)},kd=e=>{if(e.key==='Escape'){e.stopPropagation();close()}};
+  m.onclick=e=>{if(from||e.target.tagName!=='IMG')close()};document.addEventListener('keydown',kd,true);if(from)m.classList.add('grow');document.body.append(m);
+  if(from&&!calm)im.decode().catch(()=>{}).then(()=>{if(!shut)im.animate([path(),{transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.9,.25,1.08)'})})};
 /* every role hears about tags, assignments and page events through one realtime channel */
 function watchNotes(me){nch&&sb.removeChannel(nch);
   nch=sb.channel('notes-'+me.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+me.id},p=>App.notify.push(p.new)).subscribe()}

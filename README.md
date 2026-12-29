@@ -93,6 +93,14 @@ THREADS INBOX (reviewers and admin)
   The banner shows the total unread. Filters: unread, assigned to me, tagged me, MY PAGES, open, resolved, unassigned.
   Pick a project revision or a single page, or press "By page" to group threads by page.
   Type @ in a reply to open a short member list next to your cursor; tagged names are coloured.
+  An open thread shows a small picture of the annotated word or line. It is cut from the page image on the device
+  (nothing is uploaded or stored). It opens in full, then shrinks to a small thumbnail zoomed in on the mark; it grows
+  again at the start of the thread. Tap it to see it large.
+
+ENLARGED NOTE POP-UP (everyone)
+  Drag the header to move it, drag any edge or corner to resize it. Size and place are remembered on that device;
+  the round arrow resets them. On phones and tablets it opens as a bottom sheet: drag the header up or sideways, or
+  press the button beside the X, to make it float. The same button docks it again.
 
 PROJECTS AND REVISIONS (pages that are updated and uploaded again)
   Admin > Pages. A PROJECT is one set of pages. It starts as revision 1.

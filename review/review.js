@@ -156,7 +156,8 @@ async function open(id,opts={}){
   const thread=(host,c)=>Thread.mount(host,c,ctx);
   function enlarge(c,e){const r=e.getBoundingClientRect();seen(c);
     Bubble.show({key:c.id,color:col(c.author_id),number:c.number,title:nm(c.author_id),sub:'Page '+pg.page_number,from:{x:r.left+r.width/2,y:r.top+20},onClose:()=>{if(App.compact()){V.open.delete(c.id);if(V.sel===c.id)V.sel=null;draw()}},
-      build:box=>{box.innerHTML=`<div class="chat"><div class="cm note" style="--c:${esc(col(c.author_id))}"><div class="cmh"><b>${esc(nm(c.author_id))}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span>${c.status==='resolved'?`<span class="chip st-resolved">${Thread.tick(12)} resolved</span>`:''}</div><div class="nt" dir="auto">${esc(c.body_text||'(empty note)')}</div><div class="fl nf"></div></div></div><div class="thr big" style="border:0;margin:0;padding:0"></div>`;chips(box.querySelector('.nf'),c.body?.files,V.loc);thread(box.querySelector('.thr'),c)}})}
+      build:box=>{box.innerHTML=`<div class="snap"></div><div class="chat"><div class="cm note" style="--c:${esc(col(c.author_id))}"><div class="cmh"><b>${esc(nm(c.author_id))}</b><span class="muted small">Note ${c.number} · Page ${pg.page_number}</span>${c.status==='resolved'?`<span class="chip st-resolved">${Thread.tick(12)} resolved</span>`:''}</div><div class="nt" dir="auto">${esc(c.body_text||'(empty note)')}</div><div class="fl nf"></div></div></div><div class="thr big" style="border:0;margin:0;padding:0"></div>`;chips(box.querySelector('.nf'),c.body?.files,V.loc);thread(box.querySelector('.thr'),c);
+        Snap.mount(box.querySelector('.snap'),async()=>({path:pg.normal_path,mark:mark(c)}),{color:col(c.author_id),label:`Page ${pg.page_number} · note ${c.number}`})}})}
   /* ---- panel + toolbar + gestures ---- */
   V.exp=new Set();
   function people(){

@@ -84,10 +84,18 @@ async function mount(el){
     const end=()=>{if(x0===null)return;const d=dx;x0=null;inn.style.transition='';inn.style.transform='';delete r.dataset.sw;if(d>85)resolve(c);else if(d<-85)setRead(c,c.unread).then(list)};
     r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end)}
   /* ----- reading pane ----- */
+  /* the page picture and the mark a thread belongs to (looked up once per thread) */
+  const snapSrc=c=>c.snapP||(c.snapP=(async()=>{
+    const get=async q=>{const{data,error}=await q;if(error)throw error;return data};
+    const[co,pg]=await Promise.all([get(sb.from('callouts').select('mark_id').eq('id',c.id).single()),get(sb.from('pages').select('normal_path').eq('id',c.page_id).single())]);
+    const mark=co.mark_id&&await get(sb.from('marks').select('kind,geometry').eq('id',co.mark_id).maybeSingle());
+    return{path:pg.normal_path,mark}})().catch(e=>{c.snapP=null;throw e}));
+  const snap=(host,c)=>Snap.mount(host,()=>snapSrc(c),{color:col(c.author_id),label:`Page ${c.pageNo??'?'} · note ${c.number}`});
   async function detail(host,c){
     const ctx={pageId:c.page_id,team:()=>team,col,nm,who:id=>ppl[id],loc:(c.loc??={}),changed:()=>listSoon()};
     host.hidden=false;host.classList.remove('in');void host.offsetWidth;host.classList.add('in');
-    host.innerHTML=`<div class="list"><div class="row"><span class="nb" style="--c:${esc(col(c.author_id))}">${c.number}</span><b>Page ${c.pageNo??'?'}</b><span class="muted small">${esc(c.project)}${c.rev>1?' · v'+c.rev:''} · by ${esc(nm(c.author_id))}</span><span class="sp"></span><button class="btn" data-rd>${c.unread?'Mark read':'Mark unread'}</button><button class="btn" data-en>Enlarge</button><button class="btn primary" data-gp>Go to page</button></div><div class="nt hnote" dir="auto"></div><div class="fl"></div><div class="thr" style="border:0;margin:0;padding:0"></div></div>`;
+    host.innerHTML=`<div class="list"><div class="row"><span class="nb" style="--c:${esc(col(c.author_id))}">${c.number}</span><b>Page ${c.pageNo??'?'}</b><span class="muted small">${esc(c.project)}${c.rev>1?' · v'+c.rev:''} · by ${esc(nm(c.author_id))}</span><span class="sp"></span><button class="btn" data-rd>${c.unread?'Mark read':'Mark unread'}</button><button class="btn" data-en>Enlarge</button><button class="btn primary" data-gp>Go to page</button></div><div class="snap"></div><div class="nt hnote" dir="auto"></div><div class="fl"></div><div class="thr" style="border:0;margin:0;padding:0"></div></div>`;
+    snap(host.querySelector('.snap'),c);
     const nt=host.querySelector('.hnote');nt.textContent=c.body_text||'(empty note)';
     if(!c.body){const{data}=await sb.from('callouts').select('body,body_text').eq('id',c.id).single();if(data){c.body=data.body||{};c.body_text=data.body_text||c.body_text}}
     if(sel!==c.id||!host.isConnected)return;
@@ -96,7 +104,7 @@ async function mount(el){
     host.querySelector('[data-gp]').onclick=()=>Review.open(c.page_id,{cid:c.id});
     const rdb=host.querySelector('[data-rd]');rdb.onclick=async()=>{await setRead(c,c.unread);rdb.textContent=c.unread?'Mark read':'Mark unread';list()};
     host.querySelector('[data-en]').onclick=()=>Bubble.show({key:'hub'+c.id,color:col(c.author_id),number:c.number,title:nm(c.author_id),sub:'Page '+(c.pageNo??''),
-      build:box=>{box.innerHTML='<div class="nt" dir="auto"></div><div class="fl nf"></div><div class="thr big" style="border:0;margin:0;padding:0"></div>';box.querySelector('.nt').textContent=c.body_text||'(empty note)';Thread.chips(box.querySelector('.nf'),c.body?.files,ctx.loc);Thread.mount(box.querySelector('.thr'),c,ctx)}});
+      build:box=>{box.innerHTML='<div class="snap"></div><div class="nt" dir="auto"></div><div class="fl nf"></div><div class="thr big" style="border:0;margin:0;padding:0"></div>';box.querySelector('.nt').textContent=c.body_text||'(empty note)';Thread.chips(box.querySelector('.nf'),c.body?.files,ctx.loc);Thread.mount(box.querySelector('.thr'),c,ctx);snap(box.querySelector('.snap'),c)}});
   }
   function pick(cid){sel=cid;const c=rows.find(x=>x.id===cid);if(!c)return;
     if(c.unread)setRead(c,true);App.notify.readFor(cid);list();

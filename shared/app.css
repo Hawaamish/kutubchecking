@@ -74,7 +74,7 @@ a.btn{text-decoration:none;display:inline-block}
 
 /* ---- focus bubble (zen paper / night) ---- */
 .bub{--bg2:rgba(252,249,242,.93);--ink2:#2b2924;--mut2:#7b756a;--ln:rgba(60,50,30,.14);--fld:rgba(60,50,30,.05);
-position:fixed;z-index:150;min-width:260px;min-height:200px;display:flex;flex-direction:column;resize:both;overflow:hidden;border-radius:24px;background:var(--bg2);color:var(--ink2);border:1px solid var(--ln);
+position:fixed;z-index:150;min-width:260px;min-height:200px;display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:var(--bg2);color:var(--ink2);border:1px solid var(--ln);
 border-top:4px solid var(--c);box-shadow:0 30px 80px rgba(40,30,10,.28),0 2px 0 rgba(255,255,255,.5) inset;backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);
 animation:bubIn .2s cubic-bezier(.2,.9,.3,1.15);transition:opacity .18s,filter .18s}
 body.night .bub{--bg2:rgba(30,27,21,.92);--ink2:#ece6d8;--mut2:#a39b88;--ln:rgba(255,240,210,.14);--fld:rgba(255,240,210,.06);box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -126,8 +126,8 @@ html{-webkit-text-size-adjust:100%}body{overscroll-behavior:none}
   .mdl{align-items:end;padding:0}.mdl>.card{border-radius:22px 22px 0 0;width:100%!important;max-height:88vh}
   .upd{left:.6rem;right:.6rem;bottom:.6rem}
   /* focus window becomes a bottom sheet */
-  .bub{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;height:min(80dvh,600px)!important;min-width:0;border-radius:26px 26px 0 0;resize:none;animation:sheetIn .22s cubic-bezier(.2,.9,.3,1);padding-bottom:env(safe-area-inset-bottom,0px)}
-  .bub.out{animation:sheetOut .25s ease forwards}.bub .bh{cursor:default;position:relative;padding-top:1.1rem}.bub .bh::before{content:'';position:absolute;left:50%;top:6px;width:38px;height:4px;border-radius:9px;background:var(--ln);transform:translateX(-50%)}
+  .bub:not(.free){left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;height:min(80dvh,600px)!important;min-width:0;border-radius:26px 26px 0 0;animation:sheetIn .22s cubic-bezier(.2,.9,.3,1);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .bub:not(.free).out{animation:sheetOut .25s ease forwards}.bub .bh{cursor:default;position:relative;padding-top:1.1rem}.bub .bh::before{content:'';position:absolute;left:50%;top:6px;width:38px;height:4px;border-radius:9px;background:var(--ln);transform:translateX(-50%)}
   .bub.ghost{opacity:.12}.bsub{display:none}.bb textarea,.bb .nt{font-size:17px}
 }
 @keyframes sheetIn{from{transform:translateY(100%)}to{transform:none}}@keyframes sheetOut{to{transform:translateY(100%)}}

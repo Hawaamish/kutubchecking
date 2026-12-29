@@ -13,14 +13,14 @@ html.has-sheet,html.has-sheet body{overflow:hidden;overscroll-behavior:none}
 @media (max-width:999.98px){
 
 /* ---------- 1. the pop-up becomes a bottom sheet (phones AND tablets) ---------- */
-.bub{left:0!important;right:0!important;top:auto!important;bottom:var(--kb,0px)!important;margin-inline:auto;
+.bub:not(.free){left:0!important;right:0!important;top:auto!important;bottom:var(--kb,0px)!important;margin-inline:auto;
   width:min(100%,680px)!important;height:min(82dvh,640px,calc(var(--vvh,100dvh) - .6rem))!important;max-height:calc(var(--vvh,100dvh) - .6rem);
-  min-width:0;min-height:0;border-radius:26px 26px 0 0;resize:none;
+  min-width:0;min-height:0;border-radius:26px 26px 0 0;
   padding-bottom:var(--sab,env(safe-area-inset-bottom,0px));
   animation:sheetIn .22s cubic-bezier(.2,.9,.3,1);overscroll-behavior:contain;
   -webkit-user-select:text;user-select:text}
-.bub.out{animation:sheetOut .25s ease forwards}
-html.kb-open .bub{--sab:0px;height:min(calc(var(--vvh,100dvh) - .6rem),640px)!important}
+.bub:not(.free).out{animation:sheetOut .25s ease forwards}
+html.kb-open .bub:not(.free){--sab:0px;height:min(calc(var(--vvh,100dvh) - .6rem),640px)!important}
 .bub .bh{cursor:default;position:relative;padding:1.15rem .8rem .35rem .9rem}
 .bub .bh::before{content:'';position:absolute;left:50%;top:6px;width:38px;height:4px;border-radius:9px;background:var(--ln);transform:translateX(-50%)}
 .bub .bsub,.bub [data-g]{display:none}               /* "see-through" is a desktop idea; it only gets in the way on touch */
@@ -109,7 +109,7 @@ html.kb-open .hubd .list>.fl{display:none}
 
 /* landscape phones: the keyboard leaves very little room, so the note collapses a bit more */
 @media (max-width:999.98px) and (max-height:480px){
-  .bub{height:calc(var(--vvh,100dvh) - .3rem)!important;max-height:none}
+  .bub:not(.free){height:calc(var(--vvh,100dvh) - .3rem)!important;max-height:none}
   .bub .bb:has(.thr)>:is(.chat,.nt,.fl.nf){max-height:3rem}
 }
 

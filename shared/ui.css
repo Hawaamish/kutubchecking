@@ -110,3 +110,54 @@ html .bub .bb>.thr .comp,html .hubd .thr .comp{position:relative}
 html .thr .comp>.jdn{position:absolute;inset-inline-end:6px;bottom:calc(100% + 6px);z-index:2;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--bg);color:var(--ink);border:1px solid var(--bd);box-shadow:0 4px 14px rgba(0,0,0,.3)}
 html .thr .comp>.jdn[hidden]{display:none}
 @media (pointer:coarse){html .thr .comp>.jdn{width:44px;height:44px}}
+
+/* ---- pop-up: move it by its header, resize it from any edge or corner ---- */
+.bub.free{min-width:0;min-height:0;padding-bottom:14px;overscroll-behavior:contain;-webkit-user-select:text;user-select:text}
+.bub.moved:not(.out){animation:none}
+.bub .bh{cursor:grab}.bub .bh:active{cursor:grabbing}
+.bh .bt{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bh .bsub{white-space:nowrap}.bh .bi{flex:none;position:relative;z-index:3}
+.rz{display:none;position:absolute;z-index:2;touch-action:none}.bub.free>.rz{display:block}
+.rz[data-r=n],.rz[data-r=s]{left:0;right:0;height:6px;cursor:ns-resize}.rz[data-r=n]{top:0}.rz[data-r=s]{bottom:0;height:12px}
+.rz[data-r=e],.rz[data-r=w]{top:0;bottom:0;width:6px;cursor:ew-resize}.rz[data-r=e]{right:0}.rz[data-r=w]{left:0}
+.rz[data-r=ne],.rz[data-r=nw],.rz[data-r=sw],.rz[data-r=se]{width:20px;height:20px}
+.rz[data-r=ne]{top:0;right:0;cursor:nesw-resize}.rz[data-r=nw]{top:0;left:0;cursor:nwse-resize}.rz[data-r=sw]{bottom:0;left:0;cursor:nesw-resize}
+.rz[data-r=se]{bottom:0;right:0;width:26px;height:26px;cursor:nwse-resize}
+.rz[data-r=se]::after{content:'';position:absolute;right:8px;bottom:8px;width:9px;height:9px;border:solid var(--mut2);border-width:0 2.5px 2.5px 0;border-radius:0 0 6px 0}
+@media (pointer:coarse){.rz[data-r=e],.rz[data-r=w]{width:11px}.rz[data-r=sw],.rz[data-r=se]{width:32px;height:32px}}
+/* a bigger pop-up gives the note more room to write */
+.bub.free .bb:not(:has(.thr))>.chat,.bub.free .bb:not(:has(.thr)) .cm{flex:1 0 auto}
+.bub.free .bb:not(:has(.thr)) .cm textarea{flex:1 0 auto;max-height:none}
+
+/* ---- threads: picture of the annotated word or line. Full at the start of the thread, then a small thumbnail (.mini) ---- */
+.snap{--h:160px;--mh:58px;--ease:cubic-bezier(.3,1.15,.4,1);position:sticky;top:0;z-index:4;flex:none;height:var(--h);pointer-events:none}
+.bub .snap{--h:min(34%,300px);min-height:90px}
+.snap button{--w:min(100%,34rem);position:absolute;top:0;right:calc(50% - var(--w)/2);width:var(--w);height:100%;display:grid;place-items:center;padding:0;overflow:hidden;pointer-events:auto;cursor:zoom-in;
+  border:1px solid var(--bd);border-radius:14px;background:var(--bg);color:var(--mut);font:.82rem var(--ui);box-shadow:0 6px 20px -10px rgba(0,0,0,.35);
+  transition:width .42s var(--ease),height .42s var(--ease),right .42s var(--ease),border-radius .42s,box-shadow .3s,transform .18s}
+.snap img{display:block;width:100%;height:100%;min-height:0;object-fit:contain;transform-origin:var(--fx,50%) var(--fy,50%);transition:transform .42s var(--ease);animation:snapIn .35s ease-out}
+.snap.mini button{--w:calc(var(--mh)*var(--ar,3));right:4px;height:var(--mh);border:2px solid color-mix(in srgb,var(--acc) 55%,var(--bg));border-radius:12px;box-shadow:0 8px 22px -6px rgba(0,0,0,.45)}
+.snap.mini img{object-fit:cover;transform:scale(var(--z,1))}
+@media (hover:hover){.snap.mini button:hover{transform:scale(1.06)}}.snap button:active{transform:scale(.96)}
+.snap.wait button{animation:snapWait 1.2s ease-in-out infinite}
+.snap.bad,.bub .snap.bad{--h:44px;min-height:44px;position:relative}
+@keyframes snapWait{50%{opacity:.5}}@keyframes snapIn{from{opacity:0}}
+@media (max-width:999.98px){
+  /* only the messages scroll here: the thumbnail moves beside the note and its height goes to the messages */
+  .snap{position:relative;transition:height .42s var(--ease),min-height .42s var(--ease)}
+  .hubd .snap{--h:clamp(84px,18dvh,150px)}.bub .snap{--h:24%;min-height:80px}
+  .snap.mini,.bub .snap.mini{height:0;min-height:0;--mh:52px}
+  .snap.mini button{top:3px}
+  .snap+.nt,.snap+.chat .cm{transition:padding .35s ease}
+  .snap.mini+.nt{padding-right:calc(52px*3.2 + 12px);min-height:58px}
+  .snap.mini+.chat .cm{padding-right:calc(52px*3.2 + 12px)}
+}
+/* the large view: only the backdrop fades, the picture itself flies */
+.lbx.grow{animation:fade .22s}.lbx.grow img{width:min(92vw,960px);cursor:zoom-out}.lbx.bye{background:transparent;backdrop-filter:none;transition:background .22s}.lbx.bye :is(.lbc,.lbn){opacity:0}
+
+/* a small floating pop-up on a phone or tablet scrolls as a whole; the type box stays at the bottom */
+.bub.short .bb:has(.thr){overflow:auto}
+.bub.short .bb>.thr{flex:1 0 auto}
+.bub.short .bb>.thr .msgs{flex:1 0 auto;max-height:none;overflow:visible}
+html .bub.short .bb>.thr .comp{position:sticky;bottom:0;margin-bottom:0}
+.bub.short .snap,.bub.short .snap.mini{position:sticky;height:110px;min-height:0;transition:none}
+.bub.short .snap.mini+.nt,.bub.short .snap.mini+.chat .cm{padding-right:.85rem}
