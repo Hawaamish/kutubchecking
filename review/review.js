@@ -43,16 +43,16 @@ async function open(id,opts={}){
   el.innerHTML=`<div class="stg hand" id="stg"><div class="wd" id="wd"><img id="pi" alt=""><svg id="sv"><g id="ik"></g><g id="br"></g></svg><div id="cd"></div></div></div>
   <button class="btn bk glass" id="bk">‹ Back</button><div class="ttl glass"><button class="pn" id="pv" title="Previous page ( [ )" aria-label="Previous page" disabled>${icon('prev',16)}</button><b id="tt">Page</b><span class="muted small" id="ps"></span><button class="pn" id="nx" title="Next page ( ] )" aria-label="Next page" disabled>${icon('next',16)}</button><button class="pn" id="gt" title="Go to page ( G )" aria-label="Go to page" disabled>${icon('goto',16)}</button><span class="chip tx">Review</span><button class="pn" id="vr" title="Other versions of this page" aria-label="Other versions" hidden>${icon('layers',16)}</button></div>
   <aside class="rp glass" id="rp" hidden><div class="sec" style="margin-top:0">Researchers and their notes</div><div id="pp"></div></aside>
-  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<span class="pc" id="pc">100%</span>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
+  <div class="tb glass"><div class="grp">${btn('zo','minus','Zoom out')}<button class="pc" id="pc" title="Fit page">100%</button>${btn('zi','plus','Zoom in')}${btn('ft','fit','Fit')}${btn('zl','lock','Lock zoom')}</div><i></i><div class="grp">${btn('tg','panel','Researchers')}${btn('oa','expandall','Open all')}${btn('ca','collapseall','Collapse')}${btn('hd','clean','Hide all')}</div>${App.me.role==='admin'?`<i></i><div class="grp">${btn('dp','trash','Delete page','','dgr')}</div>`:''}</div>`;
   if(opts.swap)el.style.cssText='visibility:hidden;animation:none';
   document.body.append(el);
   let swap=opts.swap,going=false;const reveal=()=>{if(!swap)return;el.style.visibility='';swap();swap=null};
   if(swap)setTimeout(()=>{if(el.isConnected)reveal()},8000);
-  const g=s=>el.querySelector(s),stg=g('#stg'),wd=g('#wd'),pi=g('#pi'),ptr=new Map(),cds=new Map();
+  const g=s=>el.querySelector(s),stg=g('#stg'),wd=g('#wd'),pi=g('#pi'),cds=new Map();
   const V={s:1,tx:0,ty:0,zl:false,W:1400,H:1900,on:{},open:new Set(),ink:[],mk:[],co:[],who:{},st:{},due:{},tags:new Set(),team:[],loc:{}};
-  let pinch=null,drag=null,pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
+  let pageId=id,rt=null,unlockUntil=0,nav=[],pg=null;
   const kd=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey||document.querySelector('.mdl'))return;
-    if(e.key==='['||(e.altKey&&e.key==='ArrowLeft'))step(-1);else if(e.key===']'||(e.altKey&&e.key==='ArrowRight'))step(1);else if(e.key.toLowerCase()==='g'){e.preventDefault();gotoDlg()}};
+    if(e.key==='['||(e.altKey&&e.key==='ArrowLeft'))step(-1);else if(e.key===']'||(e.altKey&&e.key==='ArrowRight'))step(1);else if(e.key.toLowerCase()==='g'){e.preventDefault();gotoDlg()}else if(V.go)V.go(e)};
   document.addEventListener('keydown',kd);
   /* a new tag arriving while the page is open puts a star on that note */
   const onTag=ev=>{const n=ev.detail,p=n&&n.payload;if(!p||!/^mention|^tag/.test(n.kind)||p.page_id!==pageId||!p.callout_id)return;
@@ -96,7 +96,7 @@ async function open(id,opts={}){
   wd.style.cssText+=`width:${V.W+2*MG}px;height:${V.H+MT+MB}px`;pi.style.cssText=`left:${MG}px;top:${MT}px;width:${V.W}px;height:${V.H}px`;g('#sv').setAttribute('width',V.W+2*MG);g('#sv').setAttribute('height',V.H+MT+MB);
   const col=a=>esc(V.who[a]?.color||'#888'),nm=a=>V.who[a]?.full_name||V.who[a]?.email||'Someone';
   const pcEl=g('#pc');
-  const Z=App.stage({V,stg,wd,pc:pcEl,key:'rv.zoom'}),{setT,zoomAt}=Z;
+  const Z=App.stage({V,stg,wd,pc:pcEl,key:'rv.zoom'}),{setT}=Z;
   const mark=c=>V.mk.find(x=>x.id===c.mark_id),vis=c=>V.on[c.author_id]&&mark(c);
   const cards=()=>[...cds.values()].filter(e=>!e.classList.contains('leave'));
   /* page only (phones), or the page with every note around it */
@@ -131,18 +131,17 @@ async function open(id,opts={}){
     if(e&&e.offsetWidth)R.push([e.offsetLeft,e.offsetTop,e.offsetLeft+e.offsetWidth,e.offsetTop+e.offsetHeight]);
     const x0=Math.min(...R.map(q=>q[0]))-p,y0=Math.min(...R.map(q=>q[1]))-p,x1=Math.max(...R.map(q=>q[2]))+p,y1=Math.max(...R.map(q=>q[3]))+p,s=Math.min(6,r.width/(x1-x0),h/(y1-y0)),lock=V.zl;
     V.zl=false;V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=top+h/2-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
-  const hitAt=(ev,list,box)=>{const r=stg.getBoundingClientRect(),x=(ev.clientX-r.left-V.tx)/V.s,y=(ev.clientY-r.top-V.ty)/V.s,p=14/V.s;
+  const hitAt=([x,y],list,box)=>{const p=14/V.s;
     return list.map(i=>({i,b:box(i)})).filter(({b})=>b&&x>=b[0]-p&&x<=b[0]+b[2]+p&&y>=b[1]-p&&y<=b[1]+b[3]+p).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0]};
-  stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2,.vpop'))return;
-    const h=hitAt(ev,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return;const c=h.i;
-    toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450)});
+  const dblMark=w=>{const h=hitAt(w,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(!h)return false;const c=h.i;
+    toggle(c.id,true,1);V.sel=c.id;layout();const e=cardEl(c),go=()=>{if(V.sel===c.id)zoomPair(h.b,e)};go();setTimeout(go,450);return true};
   function frame(c){const m=mark(c),e=cds.get(c.id);if(m&&e)Z.frame(Geo.bb(m,V.W),e)}
-  function toggle(cid,force,bulk){const c=V.co.find(x=>x.id===cid);if(!c)return;const on=force??!V.open.has(cid);on?V.open.add(cid):V.open.delete(cid);V.sel=on?cid:(V.sel===cid?null:V.sel);const e=cardEl(c);fill(e,c);if(on&&!bulk)seen(c);if(on&&!e._t){e._t=1;thread(e.querySelector('.thr'),c)}if(bulk)return;layout();if(on){frame(c);setTimeout(()=>{if(V.sel===cid)frame(c)},400)}}
+  function toggle(cid,force,bulk,stay){const c=V.co.find(x=>x.id===cid);if(!c)return;const on=force??!V.open.has(cid);on?V.open.add(cid):V.open.delete(cid);V.sel=on?cid:(V.sel===cid?null:V.sel);const e=cardEl(c);fill(e,c);if(on&&!bulk)seen(c);if(on&&!e._t){e._t=1;thread(e.querySelector('.thr'),c)}if(bulk)return;if(stay)Z.pin(e);layout();if(on&&!stay){frame(c);setTimeout(()=>{if(V.sel===cid)frame(c)},400)}}
   function cardEl(c){let e=cds.get(c.id);if(e)return e;e=document.createElement('div');e.className='card2 rc';e.style.setProperty('--c',col(c.author_id));
     e.innerHTML=`<div class="ch"><b class="nb">${c.number}</b><span class="stz" hidden title="You were tagged in this thread">${icon('star',16)}</span><span class="rtk" hidden title="Resolved: no longer in discussion" aria-label="Resolved">${icon('check',16)}</span><span class="who">${esc(nm(c.author_id))}</span><span class="sp"></span><span class="chip st"></span><button class="ib ex" title="Enlarge" aria-label="Enlarge"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg><span style="margin-inline-start:.25rem;font-size:.75rem">Enlarge</span></button></div><div class="cbody"><div class="pvr"><span class="mst" hidden title="Attachments: tap to enlarge"></span><div class="pv" dir="auto"></div></div><div class="rx"><div><div class="rcnote"><div class="nt" dir="auto"></div><div class="fl"></div></div>${App.me.role==='admin'?'<button class="ib ae" title="Edit this note (needs your admin code)">Edit as admin</button>':''}<div class="thr"></div></div></div></div>`;
-    e.onclick=ev=>{if(ev.target.closest('.thr,.ex,.th,.chip,textarea,select,button'))return;toggle(c.id)};
+    e.onclick=ev=>{if(ev.target.closest('.thr,.ex,.th,.chip,textarea,select,button'))return;toggle(c.id,undefined,0,1)};
     e.querySelector('.mst').onclick=ev=>{ev.stopPropagation();enlarge(c,e)};
-    e.querySelector('.ex').onclick=ev=>{ev.stopPropagation();enlarge(c,e)};const ae=e.querySelector('.ae');ae&&(ae.onclick=ev=>{ev.stopPropagation();adminEdit(c)});e.ondblclick=ev=>{if(!ev.target.closest('textarea,select,button,.th'))enlarge(c,e)};e.onpointerdown=ev=>{ev.stopPropagation();if(V.sel!==c.id){V.sel=c.id;layout()}};e.onwheel=ev=>ev.stopPropagation();
+    e.querySelector('.ex').onclick=ev=>{ev.stopPropagation();enlarge(c,e)};const ae=e.querySelector('.ae');ae&&(ae.onclick=ev=>{ev.stopPropagation();adminEdit(c)});e.ondblclick=ev=>{if(!ev.target.closest('textarea,select,button,.th'))enlarge(c,e)};e.onpointerdown=ev=>{ev.stopPropagation();if(ev.pointerType!=='touch'&&V.sel!==c.id){V.sel=c.id;layout()}};
     ro.observe(e);cds.set(c.id,e);g('#cd').append(e);fill(e,c);return e}
   function layout(){
     for(const[id,e]of cds)if(!V.co.some(c=>c.id===id&&vis(c))&&!e.classList.contains('leave')){e.classList.add('leave');ro.unobserve(e);setTimeout(()=>{if(e.classList.contains('leave')){e.remove();cds.delete(id);draw()}},230)}
@@ -180,17 +179,11 @@ async function open(id,opts={}){
   g('#oa').onclick=()=>{V.co.filter(vis).forEach(c=>toggle(c.id,true,1));V.sel=null;layout()};g('#ca').onclick=()=>{[...V.open].forEach(i=>toggle(i,false,1));layout()};
   const dp=g('#dp');dp&&(dp.onclick=async()=>{if(await Danger.deletePage(pageId,pg.page_number)){document.dispatchEvent(new CustomEvent('rs-page-deleted',{detail:pageId}));ov.close()}});
   g('#hd').onclick=e=>e.currentTarget.classList.toggle('on',el.classList.toggle('hideall'));
-  g('#zi').onclick=()=>Z.zoomBy(1.25);g('#zo').onclick=()=>Z.zoomBy(.8);g('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
+  Z.hold(g('#zi'),1);Z.hold(g('#zo'),-1);g('#ft').onclick=()=>{fit(App.compact()?(V.fm?0:1):0);Z.glide()};g('#pc').onclick=()=>g('#ft').click();V.go=e=>Z.key(e,()=>fit());
   g('#zl').onclick=e=>{V.zl=!V.zl;e.currentTarget.classList.toggle('on',V.zl);try{V.zl?localStorage.setItem('rv.zoom',V.s):localStorage.removeItem('rv.zoom')}catch{}toast(V.zl?'Zoom locked':'Zoom unlocked')};
-  stg.onwheel=Z.wheel;
-  stg.onpointerdown=e=>{el.querySelector('.vpop')?.remove();stg.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
-    if(ptr.size===2){drag=null;const[a,b]=[...ptr.values()];pinch=Z.pinchStart(a,b)}else drag={x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,m:0}};
-  stg.onpointermove=e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pinch&&ptr.size===2){const[a,b]=[...ptr.values()];Z.pinchMove(pinch,a,b);return}
-    if(drag){V.tx=drag.tx+e.clientX-drag.x;V.ty=drag.ty+e.clientY-drag.y;drag.m=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);setT()}};
-  stg.onpointerup=stg.onpointercancel=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;const d=drag;drag=null;
-    if(d&&d.m<5){const r=stg.getBoundingClientRect(),x=(e.clientX-r.left-V.tx)/V.s,y=(e.clientY-r.top-V.ty)/V.s,pad=12/V.s;
-      const hit=V.co.filter(vis).map(c=>({c,b:Geo.bb(mark(c),V.W)})).filter(({b})=>x>=b[0]-pad&&x<=b[0]+b[2]+pad&&y>=b[1]-pad&&y<=b[1]+b[3]+pad).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0];if(hit)toggle(hit.c.id);else if(V.sel){V.sel=null;layout()}}};
+  /* moving and zooming live in stage.js; a tap on a mark opens its note */
+  stg.addEventListener('pointerdown',()=>el.querySelector('.vpop')?.remove());
+  Z.gestures({fit:()=>fit(),dbl:dblMark,tap:w=>{const h=hitAt(w,V.co.filter(vis),c=>Geo.bb(mark(c),V.W));if(h)toggle(h.i.id);else if(V.sel){V.sel=null;layout()}}});
   /* only a real width change (rotation, window resize) refits: a keyboard or address bar must not zoom the page out */
   let rw=innerWidth;function onRs(){el.classList.toggle('compact',App.compact());if(Math.abs(innerWidth-rw)>40){rw=innerWidth;if(!V.zl&&!document.querySelector('.bub')&&!Z.typingIn())fit()}layout()}addEventListener('resize',onRs);el.classList.toggle('compact',App.compact());stg.oncontextmenu=e=>e.preventDefault();
 
@@ -232,6 +225,8 @@ async function open(id,opts={}){
   {let z=0;try{z=+localStorage.getItem('rv.zoom')}catch{}if(z){V.zl=true;V.s=z;V.tx=stg.clientWidth/2-(MG+V.W/2)*z;V.ty=62-MT*z;setT();g('#zl').classList.add('on')}}
   {const k=App.take(id);if(k){V.s=k.s;V.tx=k.tx;V.ty=k.ty;setT()}App.cur={id,V,el,go:goTo}}
   if(opts.cid)goTo(opts.cid);
+  /* a one-time tip: how to move and zoom on this device */
+  try{if(!localStorage.getItem('rv.tip')){localStorage.setItem('rv.tip','1');toast(matchMedia('(pointer:coarse)').matches?'Drag to move, pinch to zoom, double-tap to zoom in or fit':'Drag to move, mouse wheel or trackpad pinch to zoom, double-click to zoom in or fit')}}catch{}
 }
 return{home,grid,open,dueMap};
 })();

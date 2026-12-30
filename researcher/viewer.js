@@ -23,10 +23,11 @@ async function load(path,bucket){
 const KEYS=[['move','Move','Drag the page around','V'],['pen','Pen','Write with the pen. Draw a line from the page out into the grey area to make a smooth pointer line with a note. A finger moves the page and pinches to zoom','P'],['erase','Eraser','Rub out ink and shapes, with their notes','E'],
   ['undo','Undo','Take back the last change','Ctrl+Z'],['redo','Redo','Put it back','Ctrl+Y'],['snap','Snap','Hold the pen still at the end of a stroke to make a neat shape',''],
   ['auto','Auto-note','Open a note as soon as a shape is made',''],['focus','Focus','Dim everything except the lines you are reading','F'],['clean','Clean','Hide your marks and notes to see the plain page','C'],
-  ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger','+'],['minus','Zoom out','Make the page smaller','-'],['fit','Fit','Fit the page to the screen','0'],['goto','Go to page','Type a page number to jump straight to that page','G'],
+  ['theme','Night / Paper','Switch between dark and light','T'],['plus','Zoom in','Make the page bigger. Keep it pressed to keep zooming','+'],['minus','Zoom out','Make the page smaller. Keep it pressed to keep zooming','-'],['fit','Fit','Fit the page to the screen','0'],['goto','Go to page','Type a page number to jump straight to that page','G'],
   ['lock','Lock zoom','Keep the same zoom on every page',''],['finger','Finger draws','Off: a finger only moves the page, the pen writes. On: a finger can write too (no stylus)',''],['down','Hide','Hide the toolbar. Tap Tools to bring it back','']];
-const MORE=[['Move while using the pen','Space + drag'],['Previous / next page','[ and ]'],['Previous / next page','Alt + ← →'],['Zoom with the mouse','Ctrl + scroll'],
-  ['Zoom to a mark and its note','Double-click'],['Paste a picture into a note','Ctrl+V'],['Unselect a note, close this list','Esc'],['Open or close this list','?']];
+const MORE=[['Move while using the pen','Space + drag'],['Previous / next page','[ and ]'],['Previous / next page','Alt + ← →'],['Zoom with the mouse','Wheel'],['Move with a trackpad','Two fingers'],['Zoom with a trackpad','Pinch'],
+  ['Move with the mouse, any tool','Middle button'],['Move with the keyboard','← ↑ ↓ →'],['Zoom to a mark and its note','Double-click'],
+  ['Touch: move, also from a note','One finger'],['Touch: zoom, also from a note','Pinch'],['Touch: zoom in, or back to fit','Double-tap'],['Paste a picture into a note','Ctrl+V'],['Unselect a note, close this list','Esc'],['Open or close this list','?']];
 const KBI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M17 14h.01M7 14h.01M10 14h4"/></svg>';
 const kbd=k=>k?`<kbd>${k}</kbd>`:'';
 const keysHtml=()=>`<div class="ksh"><b>Buttons and shortcuts</b><button class="ib" data-kx aria-label="Close">${icon('x',16)}</button></div>
@@ -50,13 +51,11 @@ async function openPage(row,back,nav,swap,backLabel){
   if(swap){el.style.cssText='visibility:hidden;animation:none'}
   document.body.append(el);
   const $=s=>el.querySelector(s),stg=$('#stg'),wd=$('#wd'),pi=$('#pi'),cds=new Map(),ptrs=new Map();
-  let g=null,pinch=null,chipEl=null,space=false,hi=false,tm={},fns={},idleT=0,rt=null;const rl=$('#rl'),t0=Date.now(),tmr=setInterval(()=>{$('#tm').textContent=Math.floor((Date.now()-t0)/6e4)+' min'},20000);
+  let g=null,chipEl=null,space=false,hi=false,tm={},fns={},idleT=0,rt=null;const rl=$('#rl'),t0=Date.now(),tmr=setInterval(()=>{$('#tm').textContent=Math.floor((Date.now()-t0)/6e4)+' min'},20000);
   const px=p=>[MG+p[0]*V.W,MT+p[1]*V.W],un=p=>[(p[0]-MG)/V.W,(p[1]-MT)/V.W],r4=n=>Math.round(n*1e4)/1e4;
   /* world position of a pointer, measured from the page element itself: still right if the stage was scrolled by a focused note or the page is mid-animation */
   const wp=(e,r=wd.getBoundingClientRect())=>[(e.clientX-r.left)/V.s,(e.clientY-r.top)/V.s];
-  /* a running zoom animation or a browser scroll must never move the page under the pen */
-  const stopAnim=()=>{if(!wd.classList.contains('anim'))return;try{const m=new DOMMatrix(getComputedStyle(wd).transform);V.tx=m.e;V.ty=m.f;V.s=m.a}catch{}
-    wd.classList.remove('anim');wd.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.s})`;$('#pc').textContent=Math.round(V.s*100)+'%'};
+  /* a browser scroll must never move the page under the pen */
   const noScroll=n=>n.addEventListener('scroll',()=>{if(n.scrollLeft||n.scrollTop){n.scrollLeft=0;n.scrollTop=0}});
   const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const status=(t,bad)=>{$('#sa').textContent=t;$('#sa').style.color=bad?'var(--bad)':''};
@@ -215,7 +214,8 @@ async function openPage(row,back,nav,swap,backLabel){
     e.querySelector('.vn').onclick=ev=>{ev.stopPropagation();voice(c,e,e)};
     e.querySelector('.tg').onclick=()=>{e.classList.toggle('mini');layout()};
     e.querySelector('.dl').onclick=async()=>{if(V.locked)return;if(inReview(c))return reviewNotice(c);await setDel('callouts',c,true);if(c.del)hPush({undo:()=>setDel('callouts',c,false),redo:()=>setDel('callouts',c,true)})};
-    e.onpointerdown=ev=>{ev.stopPropagation();select(c.id)};e.onwheel=ev=>ev.stopPropagation();e.onclick=ev=>{if(App.compact()&&!ev.target.closest('button,input,.mst'))bubbleFor(c,e)};
+    /* a finger selects a note with a tap, not when it only starts a drag there */
+    e.onpointerdown=ev=>{ev.stopPropagation();if(ev.pointerType!=='touch')select(c.id)};e.addEventListener('click',()=>select(c.id),true);e.onclick=ev=>{if(ev.target.closest('button,input,.mst'))return;if(App.compact())bubbleFor(c,e);else if(e.classList.contains('mini')){Z.pin(e);e.classList.remove('mini');layout()}};
     cds.set(c.id,e);$('#cd').append(e);inReview(c)&&applyReview(c,e);files(e,c);requestAnimationFrame(fit);return e}
   function bubbleFor(c,e){select(c.id);const ed=!V.locked,r=e.getBoundingClientRect();
     Bubble.show({key:c.id,color:col,number:c.number,title:'Note '+c.number+(c.status==='resolved'?' · ✓ Resolved':''),sub:'Page '+pg.page_number,from:{x:r.left+r.width/2,y:r.top+20},onClose:()=>{c.onFiles=null;c.bt=null},
@@ -245,11 +245,12 @@ async function openPage(row,back,nav,swap,backLabel){
     if(e&&e.offsetWidth)R.push([e.offsetLeft,e.offsetTop,e.offsetLeft+e.offsetWidth,e.offsetTop+e.offsetHeight]);
     const x0=Math.min(...R.map(q=>q[0]))-p,y0=Math.min(...R.map(q=>q[1]))-p,x1=Math.max(...R.map(q=>q[2]))+p,y1=Math.max(...R.map(q=>q[3]))+p,s=Math.min(6,r.width/(x1-x0),h/(y1-y0)),lock=V.zl;
     V.zl=false;V.s=s;V.tx=r.width/2-(x0+x1)/2*s;V.ty=top+h/2-(y0+y1)/2*s;wd.classList.add('anim');setT();setTimeout(()=>wd.classList.remove('anim'),430);V.zl=lock}
-  const hitAt=(ev,list,box)=>{const r=stg.getBoundingClientRect(),x=(ev.clientX-r.left-V.tx)/V.s,y=(ev.clientY-r.top-V.ty)/V.s,p=14/V.s;
+  const hitAt=([x,y],list,box)=>{const p=14/V.s;
     return list.map(i=>({i,b:box(i)})).filter(({b})=>b&&x>=b[0]-p&&x<=b[0]+b[2]+p&&y>=b[1]-p&&y<=b[1]+b[3]+p).sort((a,b)=>a.b[2]*a.b[3]-b.b[2]*b.b[3])[0]};
-  stg.addEventListener('dblclick',ev=>{if(ev.target.closest('.card2,.rc,.chip2'))return;
-    const h=hitAt(ev,V.marks.filter(m=>!m.del),bb);if(!h)return;const c=V.co.find(c=>c.mark_id===h.i.id&&!c.del);if(!c)return;
-    clearTimeout(V.tap);select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();zoomPair(h.b,e);setTimeout(()=>{if(V.sel===c.id)zoomPair(h.b,e)},450)});
+  const dblMark=w=>{const h=hitAt(w,V.marks.filter(m=>!m.del),bb);if(!h)return false;const c=V.co.find(c=>c.mark_id===h.i.id&&!c.del);if(!c)return false;
+    clearTimeout(V.tap);select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();zoomPair(h.b,e);setTimeout(()=>{if(V.sel===c.id)zoomPair(h.b,e)},450);return true};
+  /* with the pen tool on, only a double-click on a mark zooms: quick dots must never move the page */
+  stg.addEventListener('dblclick',ev=>{if(!Z.owns()&&!ev.target.closest('.card2,.rc,.chip2'))dblMark(wp(ev))});
   function frame(c){const m=V.marks.find(x=>x.id===c.mark_id),e=cds.get(c.id);if(m&&e)Z.frame(bb(m),e)}
   function focus(c,fresh){select(c.id);const e=cardEl(c);e.classList.remove('mini');layout();
     Z.center(e);
@@ -270,9 +271,7 @@ async function openPage(row,back,nav,swap,backLabel){
 
   /* ----- zoom / pan ----- */
   const Z=App.stage({V,stg,wd,pc:$('#pc'),key:'rs.zoom',onZoom:()=>{if(V.s>2&&!hi&&pg.zoom_path){hi=true;imgUrl(pg.zoom_path).then(u=>{const i=new Image();i.onload=()=>{pi.src=u};i.src=u})}}});
-  const{setT,zoomAt}=Z,fit=m=>Z.fit(m,[...cds.values()]);
-  const ctr=()=>{const r=stg.getBoundingClientRect();return[r.width/2,r.height/2]};
-  stg.onwheel=Z.wheel;
+  const{setT}=Z,fit=m=>Z.fit(m,[...cds.values()]);
 
   /* ----- pointer handling ----- */
   const inPage=w=>w[0]>=MG&&w[0]<=MG+V.W&&w[1]>=MT&&w[1]<=MT+V.H;
@@ -280,29 +279,30 @@ async function openPage(row,back,nav,swap,backLabel){
     m.p=track(ok(sb.from('marks').insert(row)));hPush({undo:()=>setDel('marks',m,true),redo:()=>setDel('marks',m,false)});m.p.catch(()=>{m.del=true;render()});render();return m}
   const arm=()=>{const gg=g;clearTimeout(gg.h);if(V.snap&&gg.pts.length>8)gg.h=setTimeout(()=>{if(g!==gg)return;const s=recog(gg.pts.filter(inPage));if(s){gg.shape=s;liveDraw()}},420)};
   /* Pen writes, finger moves. pointerType tells them apart: 'pen' draws, 'touch' pans (two fingers pinch), 'mouse' follows the selected tool.
+     Moving and zooming live in stage.js (Z.gestures); only writing and rubbing are handled here.
      While the pen is down, or just after it lifts, touches are treated as a resting palm and ignored. */
   let penId=null,penAt=0;
-  const touches=()=>[...ptrs.values()].filter(p=>p[2]==='touch');
+  Z.gestures({fit:()=>fit(),dbl:w=>dblMark(w),force:()=>space,
+    busy:()=>penId!==null||performance.now()-penAt<300,
+    pan:e=>!(e.pointerType==='pen'||e.pointerType==='mouse'||V.fd)||V.tool==='hand'||V.locked||space||el.classList.contains('clean'),
+    /* a second finger came down: it is a zoom, not writing */
+    drop:()=>{if(!g)return;clearTimeout(g.h);if(g.m==='er'&&(g.b.ink.length||g.b.marks.length))hPush(eraseEntry(g.b));g=null;liveDraw()},
+    tap:w=>{const m=V.marks.find(m=>!m.del&&outl(m).some(q=>D(q,w)<16/V.s));if(!m)return select(null);
+      const open=()=>{if(V.locked){const c=V.co.find(c=>c.mark_id===m.id&&!c.del);c&&(App.compact()?focus(c):select(c.id))}else mkCallout(m)};
+      clearTimeout(V.tap);App.compact()?V.tap=setTimeout(open,330):open()}});
   stg.onpointerdown=e=>{
     if(e.target.closest('.chip2'))return;
     const pen=e.pointerType==='pen',touch=e.pointerType==='touch';
     if(touch&&(penId!==null||performance.now()-penAt<300))return;
-    stopAnim();
-    if(pen){penId=e.pointerId;[...ptrs].forEach(([id,q])=>{if(q[2]==='touch')ptrs.delete(id)});pinch=null;if(g&&g.m==='pan'&&g.fing){g=null}}
+    if(pen)penId=e.pointerId;
     clearChip();
     try{stg.setPointerCapture(e.pointerId)}catch{}ptrs.set(e.pointerId,[e.clientX,e.clientY,e.pointerType]);
-    if(touch&&touches().length===2){clearTimeout(g?.h);g=null;liveDraw();const[a,b]=touches();pinch=Z.pinchStart(a,b);return}
-    if(touch&&touches().length>2)return;
-    const canDraw=pen||e.pointerType==='mouse'||(touch&&V.fd);
-    if(!canDraw||V.tool==='hand'||V.locked||(e.pointerType==='mouse'&&e.button===1)||space||el.classList.contains('clean')){g={m:'pan',x:e.clientX,y:e.clientY,tx:V.tx,ty:V.ty,moved:0,fing:touch};return}
+    if(Z.owns())return;
     if(V.tool==='pen'){const w=wp(e);if(!inPage(w)){select(null);return}g={m:'pen',pts:[w],id:e.pointerId,hold:w,drawn:1}}else if(V.tool==='er'){g={m:'er',b:{ink:[],marks:[],co:[]},id:e.pointerId};erase(wp(e),g.b)}};
   stg.onpointermove=e=>{
     if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY,e.pointerType]);
-    const T=touches();
-    if(pinch&&T.length===2){const[a,b]=T;Z.pinchMove(pinch,a,b);return}
     if(!g||(g.id!=null&&g.id!==e.pointerId))return;
-    if(g.m==='pan'){V.tx=g.tx+e.clientX-g.x;V.ty=g.ty+e.clientY-g.y;g.moved=Math.hypot(e.clientX-g.x,e.clientY-g.y);setT()}
-    else if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
+    if(g.m==='pen'&&!g.shape){/* pen strokes arrive in bursts: use every coalesced point so fast writing stays smooth */
       const L=e.getCoalescedEvents?e.getCoalescedEvents():[];let mv=false;const rc=wd.getBoundingClientRect();for(const c of(L.length?L:[e])){const w=wp(c,rc);if(D(w,g.pts.at(-1))>1.2/V.s){g.pts.push(w);if(D(w,g.hold)>3.5/V.s){g.hold=w;mv=true}}}
       /* a resting pen keeps sending tiny pressure/tilt events: only real movement restarts the hold-to-snap timer */
       g.out=outBy(g.pts.at(-1)).d>0;
@@ -315,10 +315,8 @@ async function openPage(row,back,nav,swap,backLabel){
     else if(x.shape){const m=commit(x.shape);V.auto?mkCallout(m):chip(m)}else ink()}
   stg.onpointerup=stg.onpointercancel=e=>{
     if(!ptrs.delete(e.pointerId))return;if(e.pointerId===penId){penId=null;penAt=performance.now()}
-    if(touches().length<2)pinch=null;const x=g;if(!x||(x.id!=null&&x.id!==e.pointerId))return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';
-    if(x.m==='pan'&&x.moved<4){const w=wp(e),m=V.marks.find(m=>!m.del&&outl(m).some(q=>D(q,w)<16/V.s));if(m){const open=()=>{if(V.locked){const c=V.co.find(c=>c.mark_id===m.id&&!c.del);c&&(App.compact()?focus(c):select(c.id))}else mkCallout(m)};
-      clearTimeout(V.tap);App.compact()?V.tap=setTimeout(open,300):open()}else select(null)}
-    else if(x.m==='er'){if(x.b.ink.length||x.b.marks.length)hPush(eraseEntry(x.b))}
+    const x=g;if(!x||(x.id!=null&&x.id!==e.pointerId))return;g=null;clearTimeout(x.h);$('#lv').innerHTML='';
+    if(x.m==='er'){if(x.b.ink.length||x.b.marks.length)hPush(eraseEntry(x.b))}
     else if(x.m==='pen'&&e.type==='pointerup')finishPen(x)};
   stg.onlostpointercapture=e=>{ptrs.delete(e.pointerId)};
   /* Space bar: hold it and drag to move around the page, even with the pen on (also while a stroke is in progress) */
@@ -328,15 +326,15 @@ async function openPage(row,back,nav,swap,backLabel){
     p.hidden=!on;$('#ks').classList.toggle('on',on);$('#ks').setAttribute('aria-expanded',on)};
   $('#ks').onclick=()=>showKeys($('#kp').hidden);
   const spaceOn=()=>{if(space)return;space=true;el.classList.add('spc');
-    if(g&&g.m==='pen'){const x=g,last=[...ptrs.values()][0]||[0,0];g=null;clearTimeout(x.h);$('#lv').innerHTML='';finishPen(x);g={m:'pan',x:last[0],y:last[1],tx:V.tx,ty:V.ty,moved:9}}};
+    if(g&&g.m==='pen'){const x=g,last=ptrs.get(x.id)||[0,0];g=null;clearTimeout(x.h);$('#lv').innerHTML='';finishPen(x);Z.grab(x.id,last[0],last[1])}};
   const spaceOff=()=>{space=false;el.classList.remove('spc')};
   const kd=e=>{if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName)||e.target.isContentEditable||document.querySelector('.mdl'))return;
     if(isSp(e)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();spaceOn();return}
     const k=e.key.toLowerCase();if(k==='escape'){$('#kp').hidden?select(null):showKeys(false);return}
     if(e.key==='?'){showKeys($('#kp').hidden);return}
     if(e.key==='['||(e.altKey&&e.key==='ArrowLeft')){$('#pv').click();return}if(e.key===']'||(e.altKey&&e.key==='ArrowRight')){$('#nx').click();return}
-    if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}if(e.ctrlKey||e.metaKey)return;
-    if(k==='p')tool('pen');else if(k==='v')tool('hand');else if(k==='e')tool('er');else if(k==='0')fit();else if(k==='g'){e.preventDefault();gotoDlg()}else if(k==='f')$('#fc').click();else if(k==='c')$('#cl').click();else if(k==='t')$('#th').click();else if(k==='+'||k==='=')zoomAt(1.25,...ctr());else if(k==='-')zoomAt(.8,...ctr())};
+    if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}if(e.ctrlKey||e.metaKey)return;if(Z.key(e,()=>fit()))return;
+    if(k==='p')tool('pen');else if(k==='v')tool('hand');else if(k==='e')tool('er');else if(k==='g'){e.preventDefault();gotoDlg()}else if(k==='f')$('#fc').click();else if(k==='c')$('#cl').click();else if(k==='t')$('#th').click()};
   const ku=e=>{if(isSp(e)){if(!/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))e.preventDefault();spaceOff()}};
   document.addEventListener('keydown',kd);document.addEventListener('keyup',ku);addEventListener('blur',spaceOff);
 
@@ -362,7 +360,7 @@ async function openPage(row,back,nav,swap,backLabel){
   const setTheme=n=>{document.body.classList.toggle('night',n);$('#th small').textContent=n?'Paper':'Night';try{localStorage.setItem('zen',n?'n':'p')}catch{}};
   $('#th').onclick=()=>setTheme(!document.body.classList.contains('night'));setTheme(document.body.classList.contains('night'));
 $('#zl').onclick=e=>{V.zl=!V.zl;e.currentTarget.classList.toggle('on',V.zl);try{V.zl?localStorage.setItem('rs.zoom',V.s):localStorage.removeItem('rs.zoom')}catch{}toast(V.zl?'Zoom locked':'Zoom unlocked')};
-$('#zi').onclick=()=>zoomAt(1.25,...ctr());$('#zo').onclick=()=>zoomAt(.8,...ctr());$('#ft').onclick=()=>fit(App.compact()?(V.fm?0:1):0);
+Z.hold($('#zi'),1);Z.hold($('#zo'),-1);$('#ft').onclick=()=>{fit(App.compact()?(V.fm?0:1):0);Z.glide()};
   const LAB={assigned:'Not started',draft:'In progress',submitted:'Submitted',reopened:'Editing again'};
   /* locked because: submitted, or the admin gave an earlier page back (locked until opened), or it is a taken-back page kept for reading */
   const reLocked=()=>!row.history&&row.locked&&row.status!=='submitted';
